@@ -1,0 +1,21 @@
+[Unit]
+Description=AC Hub - Unified Assetto Corsa Telemetry, Leaderboard & Server Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/ac-hub
+ExecStart=/opt/ac-hub/achub --config /opt/ac-hub/config.yml
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+# 安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

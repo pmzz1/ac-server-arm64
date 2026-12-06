@@ -1,0 +1,286 @@
+import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Car, FileArchive, MapPin, Trash2, UploadCloud } from "lucide-react";
+import { CHUNK_SIZE_BYTES, api } from "@/api/client";
+import { formatBytes } from "@/lib/format";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Select } from "@/components/ui/FormControls";
+
+export function ContentTab() {
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [kind, setKind] = useState<"auto" | "car" | "track">("auto");
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{
+    filename: string;
+    percent: number;
+    uploadedBytes: number;
+    totalBytes: number;
+    chunkIndex: number;
+    totalChunks: number;
+  } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const { data: content, isLoading } = useQuery({
+    queryKey: ["admin-content"],
+    queryFn: api.getContent,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: ({ targetKind, id }: { targetKind: "car" | "track"; id: string }) =>
+      api.deleteContent(targetKind, id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-content"] });
+      setMsg({ ok: true, text: "已移除指定内容" });
+    },
+    onError: (err) => setMsg({ ok: false, text: err instanceof Error ? err.message : "删除失败" }),
+  });
+
+  const startChunkedUpload = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith(".zip")) {
+      setMsg({ ok: false, text: "仅支持 .zip 格式的车辆或赛道包" });
+      return;
+    }
+
+    setUploading(true);
+    setMsg(null);
+    const totalSize = file.size;
+
+    try {
+      const initRes = await api.uploadInit(file.name, totalSize, kind);
+      // Enforce <= 32MB chunk size strictly per CONTRACT.md
+      const chunkSize = Math.min(CHUNK_SIZE_BYTES, initRes.chunkSize || CHUNK_SIZE_BYTES);
+      const totalChunks = Math.max(1, Math.ceil(totalSize / chunkSize));
+
+      setProgress({
+        filename: file.name,
+        percent: 0,
+        uploadedBytes: 0,
+        totalBytes: totalSize,
+        chunkIndex: 0,
+        totalChunks,
+      });
+
+      let uploadedBytes = 0;
+      for (let index = 0; index < totalChunks; index++) {
+        const start = index * chunkSize;
+        const end = Math.min(totalSize, start + chunkSize);
+        const slice = file.slice(start, end);
+
+        await api.uploadChunk(initRes.uploadId, index, slice);
+        uploadedBytes = end;
+        const percent = totalSize > 0 ? Math.min(100, (uploadedBytes / totalSize) * 100) : 100;
+
+        setProgress({
+          filename: file.name,
+          percent,
+          uploadedBytes,
+          totalBytes: totalSize,
+          chunkIndex: index + 1,
+          totalChunks,
+        });
+      }
+
+      const completeRes = await api.uploadComplete(initRes.uploadId);
+      queryClient.invalidateQueries({ queryKey: ["admin-content"] });
+      setMsg({
+        ok: true,
+        text: `安装成功 (${completeRes.kind}): ${completeRes.installed.join(", ")}`,
+      });
+    } catch (err) {
+      setMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : "分块上传失败",
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Chunked Upload Card */}
+      <Card>
+        <CardHeader className="py-2.5 flex-wrap">
+          <div className="flex items-center gap-2">
+            <UploadCloud className="h-4 w-4 text-[#e10600]" />
+            <CardTitle>内容包分块上传 (严格 32MB 分片)</CardTitle>
+          </div>
+          <div className="w-40">
+            <Select
+              value={kind}
+              disabled={uploading}
+              onChange={(e) => setKind(e.target.value as "auto" | "car" | "track")}
+            >
+              <option value="auto">自动识别 (auto)</option>
+              <option value="car">强制车辆 (car)</option>
+              <option value="track">强制赛道 (track)</option>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent className="p-4 space-y-3">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file && !uploading) void startChunkedUpload(file);
+            }}
+            onClick={() => {
+              if (!uploading) fileInputRef.current?.click();
+            }}
+            className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${
+              dragging
+                ? "border-[#e10600] bg-[#e10600]/10"
+                : "border-[#2e2e36] bg-[#0a0a0b] hover:border-zinc-500"
+            }`}
+          >
+            <FileArchive className="h-8 w-8 text-zinc-400 mb-2" />
+            <p className="text-sm font-medium text-zinc-200">
+              拖拽 `.zip` Mod 包到此处，或点击选择文件
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              按 32 MB (33,554,432 B) 切片依次调用 init → chunk → complete，自动绕过 100 MB 网关上限
+            </p>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".zip"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void startChunkedUpload(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
+
+          {progress && (
+            <div className="rounded-md border border-[#26262b] bg-[#0c0c0f] p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-zinc-200 truncate">{progress.filename}</span>
+                <span className="tabular-telemetry font-bold text-[#22c55e]">
+                  {progress.percent.toFixed(1)}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full bg-[#e10600] transition-all duration-150"
+                  style={{ width: `${progress.percent}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] tabular-telemetry text-zinc-400">
+                <span>
+                  分片 {progress.chunkIndex} / {progress.totalChunks}
+                </span>
+                <span>
+                  {formatBytes(progress.uploadedBytes)} / {formatBytes(progress.totalBytes)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {msg && (
+            <div
+              className={`rounded-md border px-3.5 py-2 text-xs font-medium ${
+                msg.ok
+                  ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
+                  : "border-red-500/40 bg-red-950/50 text-red-300"
+              }`}
+            >
+              {msg.text}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Installed Cars & Tracks */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader className="py-2.5">
+            <div className="flex items-center gap-2">
+              <Car className="h-4 w-4 text-[#e10600]" />
+              <CardTitle>已安装车辆 ({content?.cars.length ?? 0})</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 space-y-2 max-h-[380px] overflow-y-auto">
+            {isLoading ? (
+              <div className="py-6 text-center text-xs text-zinc-400">加载中...</div>
+            ) : (
+              (content?.cars ?? []).map((c) => (
+                <div
+                  key={c.model}
+                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-zinc-100 truncate">{c.name || c.model}</div>
+                    <div className="text-[11px] text-zinc-500 truncate">
+                      {c.model} · {c.skins.length} 个涂装
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate({ targetKind: "car", id: c.model })}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="py-2.5">
+            <div className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-[#e10600]" />
+              <CardTitle>已安装赛道 ({content?.tracks.length ?? 0})</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent className="p-3 space-y-2 max-h-[380px] overflow-y-auto">
+            {isLoading ? (
+              <div className="py-6 text-center text-xs text-zinc-400">加载中...</div>
+            ) : (
+              (content?.tracks ?? []).map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-zinc-100 truncate">{t.name || t.id}</span>
+                      <Badge variant={t.hasMap ? "green" : "outline"}>
+                        {t.hasMap ? "含 map.png" : "轮廓模式"}
+                      </Badge>
+                    </div>
+                    <div className="text-[11px] text-zinc-500 truncate">
+                      {t.id} · {t.lengthM ? `${t.lengthM}m` : "未知长度"}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate({ targetKind: "track", id: t.id })}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

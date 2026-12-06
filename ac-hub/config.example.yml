@@ -1,0 +1,24 @@
+# AC Hub 配置文件示例（复制为 config.yml 并按需修改）
+listen: 0.0.0.0:8780
+db: /opt/ac-hub/data/achub.db
+ac_server_dir: /opt/ac-server
+
+plugin:
+  # AC Server / 旧管理端把 UDP 插件报文发往此处
+  listen: 127.0.0.1:12000
+  # AC Hub 向 AC Server / 代理发送聊天、踢人、切换会话等控制指令的端口
+  send: 127.0.0.1:11000
+
+server:
+  # Phase A (并行观察模式): false — 不接管 AssettoServer 进程
+  # Phase B (全面接管模式): true  — 由 AC Hub 直接启停和守护 AssettoServer
+  managed: false
+  binary: /opt/ac-server/AssettoServer
+  restart_backoff: true
+
+public:
+  server_name: My Assetto Corsa Server
+  # 一键进服跳转链接，例如 https://race.example.com 或 Content Manager 邀请链接
+  join_url: https://race.example.com
+
+realtime_interval_ms: 100

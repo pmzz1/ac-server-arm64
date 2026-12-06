@@ -1,0 +1,865 @@
+import type {
+  AdminSettings,
+  CarItem,
+  ContentListResponse,
+  DriverDetailResponse,
+  DriverSummary,
+  LeaderboardEntry,
+  LiveCar,
+  LiveSnapshot,
+  NotifierConfig,
+  PresetSummary,
+  ServerFullConfig,
+  ServerInfo,
+  ServerStatus,
+  SessionDetailResponse,
+  SessionSummary,
+  TrackItem,
+  TrackMapData,
+  TrackOutlinePoint,
+  TrackRecord,
+} from "@/api/types";
+
+function generateSpaStyleOutline(count = 160): TrackOutlinePoint[] {
+  // Parametric closed circuit inspired by Spa-Francorchamps (x, z in meters)
+  const anchors: Array<[number, number]> = [
+    [0, 0],        // Start/Finish straight
+    [160, 40],     // La Source approach
+    [210, 85],     // La Source hairpin apex
+    [165, 130],    // Exit down hill
+    [40, 220],     // Eau Rouge
+    [-35, 340],    // Raidillon
+    [-110, 560],   // Kemmel straight mid
+    [-190, 790],   // Kemmel end
+    [-250, 840],   // Les Combes right
+    [-190, 910],   // Les Combes left
+    [-120, 960],   // Malmedy
+    [-30, 870],    // Bruxelles hairpin
+    [70, 810],     // Speakers corner
+    [20, 690],     // Pouhon approach
+    [-60, 590],    // Pouhon double apex
+    [10, 470],     // Campus
+    [130, 410],    // Stavelot
+    [240, 360],    // Curve Paul Frere
+    [270, 220],    // Blanchimont 1
+    [220, 100],    // Blanchimont 2
+    [110, 25],     // Bus Stop chicane entry
+    [60, -15],     // Bus Stop exit
+    [-60, -20],    // Back onto straight
+  ];
+
+  // Catmull-Rom spline interpolation for smooth circuit curves
+  const pts: TrackOutlinePoint[] = [];
+  const n = anchors.length;
+  for (let i = 0; i < count; i++) {
+    const tTotal = (i / count) * n;
+    const seg = Math.floor(tTotal) % n;
+    const t = tTotal - Math.floor(tTotal);
+    const p0 = anchors[(seg - 1 + n) % n];
+    const p1 = anchors[seg];
+    const p2 = anchors[(seg + 1) % n];
+    const p3 = anchors[(seg + 2) % n];
+
+    const t2 = t * t;
+    const t3 = t2 * t;
+
+    const x =
+      0.5 *
+      (2 * p1[0] +
+        (-p0[0] + p2[0]) * t +
+        (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+        (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+    const z =
+      0.5 *
+      (2 * p1[1] +
+        (-p0[1] + p2[1]) * t +
+        (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+        (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+
+    pts.push({ x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, s: i / count });
+  }
+  return pts;
+}
+
+export const MOCK_OUTLINE_SPA = generateSpaStyleOutline(180);
+
+export function sampleOutlinePosition(spline: number): { x: number; z: number; speedFactor: number } {
+  const s = ((spline % 1) + 1) % 1;
+  const n = MOCK_OUTLINE_SPA.length;
+  const idxFloat = s * n;
+  const idx0 = Math.floor(idxFloat) % n;
+  const idx1 = (idx0 + 1) % n;
+  const frac = idxFloat - Math.floor(idxFloat);
+  const p0 = MOCK_OUTLINE_SPA[idx0];
+  const p1 = MOCK_OUTLINE_SPA[idx1];
+  const x = p0.x + (p1.x - p0.x) * frac;
+  const z = p0.z + (p1.z - p0.z) * frac;
+
+  // Estimate curvature for realistic speed/RPM modulation
+  const pPrev = MOCK_OUTLINE_SPA[(idx0 - 3 + n) % n];
+  const pNext = MOCK_OUTLINE_SPA[(idx0 + 3) % n];
+  const v1x = p0.x - pPrev.x;
+  const v1z = p0.z - pPrev.z;
+  const v2x = pNext.x - p0.x;
+  const v2z = pNext.z - p0.z;
+  const dot = v1x * v2x + v1z * v2z;
+  const mag = Math.hypot(v1x, v1z) * Math.hypot(v2x, v2z) || 1;
+  const straightness = Math.max(0.35, Math.min(1, (dot / mag + 1) / 2));
+  return { x, z, speedFactor: straightness };
+}
+
+const nowSec = Math.floor(Date.now() / 1000);
+
+export const MOCK_SERVER_INFO: ServerInfo = {
+  serverName: "AC Hub Asia · Spa GT3 & F1 练习赛 [Demo]",
+  trackId: "spa",
+  trackName: "Circuit de Spa-Francorchamps",
+  sessionType: 1,
+  sessionName: "Practice",
+  connectedDrivers: 6,
+  maxClients: 24,
+  joinUrl: "https://example.com/join?ip=127.0.0.1&httpPort=8081",
+  managed: false,
+  udpConnected: true,
+};
+
+export const MOCK_TRACKS: TrackItem[] = [
+  { id: "spa", name: "Circuit de Spa-Francorchamps", lengthM: 7004, lapCount: 184 },
+  { id: "monza", name: "Autodromo Nazionale Monza", lengthM: 5793, lapCount: 142 },
+  { id: "mugello", name: "Autodromo Internazionale del Mugello", lengthM: 5245, lapCount: 96 },
+  { id: "ks_red_bull_ring|layout_gp", name: "Red Bull Ring GP", lengthM: 4318, lapCount: 64 },
+];
+
+export const MOCK_CARS: CarItem[] = [
+  { model: "ks_ferrari_f2004", name: "Ferrari F2004", brand: "Ferrari", lapCount: 120 },
+  { model: "ks_porsche_911_gt3_r_2016", name: "Porsche 911 GT3 R", brand: "Porsche", lapCount: 198 },
+  { model: "bmw_m4_gt3", name: "BMW M4 GT3", brand: "BMW", lapCount: 108 },
+  { model: "ks_lamborghini_huracan_gt3", name: "Lamborghini Huracan GT3", brand: "Lamborghini", lapCount: 60 },
+];
+
+export const MOCK_MAP_SPA: TrackMapData = {
+  trackId: "spa",
+  mode: "outline",
+  outline: MOCK_OUTLINE_SPA,
+};
+
+export const MOCK_LIVE_CARS: LiveCar[] = [
+  {
+    carId: 0,
+    connected: true,
+    driverName: "Lin_Racing",
+    driverGuid: "90000008000000001",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    carSkin: "00_default",
+    pos: { x: 0, y: 0, z: 0 },
+    vel: { x: 0, y: 0, z: 75 },
+    speedKmh: 294.2,
+    gear: 7,
+    rpm: 17850,
+    splinePos: 0.14,
+    lapsCompleted: 9,
+    bestLapMs: 108420,
+    lastLapMs: 108890,
+    lastS1Ms: 28910,
+    lastS2Ms: 49120,
+    lastS3Ms: 30860,
+    bestS1Ms: 28760,
+    bestS2Ms: 48890,
+    bestS3Ms: 30770,
+    gapMs: 0,
+    position: 1,
+    currentSector: 1,
+  },
+  {
+    carId: 1,
+    connected: true,
+    driverName: "Kimi_Apex",
+    driverGuid: "90000008000000002",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    carSkin: "01_red",
+    pos: { x: 40, y: 0, z: 220 },
+    vel: { x: 0, y: 0, z: 72 },
+    speedKmh: 281.6,
+    gear: 6,
+    rpm: 17120,
+    splinePos: 0.37,
+    lapsCompleted: 8,
+    bestLapMs: 108910,
+    lastLapMs: 109240,
+    lastS1Ms: 28820,
+    lastS2Ms: 49310,
+    lastS3Ms: 31110,
+    bestS1Ms: 28820,
+    bestS2Ms: 49080,
+    bestS3Ms: 31010,
+    gapMs: 490,
+    position: 2,
+    currentSector: 2,
+  },
+  {
+    carId: 2,
+    connected: true,
+    driverName: "Max_Telemetry",
+    driverGuid: "90000008000000003",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    carSkin: "02_scuderia",
+    pos: { x: -110, y: 0, z: 560 },
+    vel: { x: 0, y: 0, z: 68 },
+    speedKmh: 263.4,
+    gear: 6,
+    rpm: 16400,
+    splinePos: 0.62,
+    lapsCompleted: 7,
+    bestLapMs: 109540,
+    lastLapMs: 110110,
+    lastS1Ms: 29180,
+    lastS2Ms: 49690,
+    lastS3Ms: 31240,
+    bestS1Ms: 29020,
+    bestS2Ms: 49400,
+    bestS3Ms: 31120,
+    gapMs: 1120,
+    position: 3,
+    currentSector: 2,
+  },
+  {
+    carId: 3,
+    connected: true,
+    driverName: "Chen_GT3",
+    driverGuid: "90000008000000004",
+    carModel: "ks_porsche_911_gt3_r_2016",
+    carName: "Porsche 911 GT3 R",
+    carSkin: "911_manthey",
+    pos: { x: 130, y: 0, z: 410 },
+    vel: { x: 0, y: 0, z: 60 },
+    speedKmh: 238.9,
+    gear: 5,
+    rpm: 8140,
+    splinePos: 0.81,
+    lapsCompleted: 11,
+    bestLapMs: 136840,
+    lastLapMs: 137210,
+    lastS1Ms: 36420,
+    lastS2Ms: 62110,
+    lastS3Ms: 38680,
+    bestS1Ms: 36210,
+    bestS2Ms: 61980,
+    bestS3Ms: 38650,
+    gapMs: 28420,
+    position: 4,
+    currentSector: 3,
+  },
+  {
+    carId: 4,
+    connected: true,
+    driverName: "Sato_Works",
+    driverGuid: "90000008000000005",
+    carModel: "bmw_m4_gt3",
+    carName: "BMW M4 GT3",
+    carSkin: "07_m_sport",
+    pos: { x: 240, y: 0, z: 360 },
+    vel: { x: 0, y: 0, z: 58 },
+    speedKmh: 224.1,
+    gear: 5,
+    rpm: 7650,
+    splinePos: 0.49,
+    lapsCompleted: 6,
+    bestLapMs: 137490,
+    lastLapMs: 138050,
+    lastS1Ms: 36780,
+    lastS2Ms: 62450,
+    lastS3Ms: 38820,
+    bestS1Ms: 36550,
+    bestS2Ms: 62200,
+    bestS3Ms: 38740,
+    gapMs: 29070,
+    position: 5,
+    currentSector: 2,
+  },
+  {
+    carId: 5,
+    connected: true,
+    driverName: "Alex_Nords",
+    driverGuid: "90000008000000006",
+    carModel: "ks_lamborghini_huracan_gt3",
+    carName: "Lamborghini Huracan GT3",
+    carSkin: "63_squadra",
+    pos: { x: 165, y: 0, z: 130 },
+    vel: { x: 0, y: 0, z: 45 },
+    speedKmh: 168.5,
+    gear: 3,
+    rpm: 7320,
+    splinePos: 0.94,
+    lapsCompleted: 4,
+    bestLapMs: 138920,
+    lastLapMs: 139600,
+    lastS1Ms: 37100,
+    lastS2Ms: 63200,
+    lastS3Ms: 39300,
+    bestS1Ms: 36990,
+    bestS2Ms: 62910,
+    bestS3Ms: 39020,
+    gapMs: 30500,
+    position: 6,
+    currentSector: 3,
+  },
+];
+
+export const MOCK_LIVE_SNAPSHOT: LiveSnapshot = {
+  session: {
+    id: "sess-live-spa-01",
+    serverName: MOCK_SERVER_INFO.serverName,
+    trackId: "spa",
+    trackName: "Circuit de Spa-Francorchamps",
+    name: "Practice",
+    type: 1,
+    timeSec: 3600,
+    laps: 0,
+    elapsedMs: 1140000,
+    ambientTemp: 21,
+    roadTemp: 28,
+    weather: "3_clear",
+    grip: 0.99,
+  },
+  cars: MOCK_LIVE_CARS.map((c) => {
+    const p = sampleOutlinePosition(c.splinePos);
+    return { ...c, pos: { x: p.x, y: 0, z: p.z } };
+  }),
+  bestSectors: {
+    s1Ms: 28760,
+    s2Ms: 48890,
+    s3Ms: 30770,
+  },
+  chat: [
+    { time: nowSec - 240, driverName: "Lin_Racing", message: "大家 Eau Rouge 注意抓地力，路面刚到 99%" },
+    { time: nowSec - 135, driverName: "Kimi_Apex", message: "S1 刚才跑出 28.82，下圈冲一下紫段" },
+    { time: nowSec - 48, driverName: "Chen_GT3", message: "GT3 组今天尾速好快" },
+  ],
+  events: [
+    { time: nowSec - 310, type: "connect", text: "Alex_Nords 加入服务器 (Lamborghini Huracan GT3)" },
+    { time: nowSec - 180, type: "lap", text: "Lin_Racing 刷出全场最快圈 1:48.420 (有效)" },
+    { time: nowSec - 92, type: "collision", text: "Sato_Works 在 Les Combes 与护墙轻微擦碰 (24 km/h)" },
+    { time: nowSec - 34, type: "lap", text: "Kimi_Apex 跑出 1:48.910 (+0.490s)" },
+  ],
+};
+
+export const MOCK_LEADERBOARD_ENTRIES: LeaderboardEntry[] = [
+  {
+    rank: 1,
+    lapId: 1001,
+    driverGuid: "90000008000000001",
+    driverName: "Lin_Racing",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    trackId: "spa",
+    lapMs: 108420,
+    gapMs: 0,
+    s1Ms: 28760,
+    s2Ms: 48890,
+    s3Ms: 30770,
+    sectorsEstimated: true,
+    cuts: 0,
+    valid: true,
+    grip: 0.99,
+    maxSpeedKmh: 334.6,
+    recordedAt: nowSec - 180,
+    source: "live",
+    invalidatedByAdmin: false,
+  },
+  {
+    rank: 2,
+    lapId: 1002,
+    driverGuid: "90000008000000002",
+    driverName: "Kimi_Apex",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    trackId: "spa",
+    lapMs: 108910,
+    gapMs: 490,
+    s1Ms: 28820,
+    s2Ms: 49080,
+    s3Ms: 31010,
+    sectorsEstimated: true,
+    cuts: 0,
+    valid: true,
+    grip: 0.99,
+    maxSpeedKmh: 332.1,
+    recordedAt: nowSec - 34,
+    source: "live",
+    invalidatedByAdmin: false,
+  },
+  {
+    rank: 3,
+    lapId: 1003,
+    driverGuid: "90000008000000003",
+    driverName: "Max_Telemetry",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    trackId: "spa",
+    lapMs: 109540,
+    gapMs: 1120,
+    s1Ms: 29020,
+    s2Ms: 49400,
+    s3Ms: 31120,
+    sectorsEstimated: false,
+    cuts: 0,
+    valid: true,
+    grip: 0.98,
+    maxSpeedKmh: 330.8,
+    recordedAt: nowSec - 86400,
+    source: "stracker",
+    invalidatedByAdmin: false,
+  },
+  {
+    rank: 4,
+    lapId: 1004,
+    driverGuid: "90000008000000004",
+    driverName: "Chen_GT3",
+    carModel: "ks_porsche_911_gt3_r_2016",
+    carName: "Porsche 911 GT3 R",
+    trackId: "spa",
+    lapMs: 136840,
+    gapMs: 28420,
+    s1Ms: 36210,
+    s2Ms: 61980,
+    s3Ms: 38650,
+    sectorsEstimated: true,
+    cuts: 0,
+    valid: true,
+    grip: 0.99,
+    maxSpeedKmh: 274.2,
+    recordedAt: nowSec - 620,
+    source: "live",
+    invalidatedByAdmin: false,
+  },
+  {
+    rank: 5,
+    lapId: 1005,
+    driverGuid: "90000008000000005",
+    driverName: "Sato_Works",
+    carModel: "bmw_m4_gt3",
+    carName: "BMW M4 GT3",
+    trackId: "spa",
+    lapMs: 137490,
+    gapMs: 29070,
+    s1Ms: 36550,
+    s2Ms: 62200,
+    s3Ms: 38740,
+    sectorsEstimated: true,
+    cuts: 0,
+    valid: true,
+    grip: 0.98,
+    maxSpeedKmh: 276.1,
+    recordedAt: nowSec - 4500,
+    source: "live",
+    invalidatedByAdmin: false,
+  },
+  {
+    rank: 6,
+    lapId: 1006,
+    driverGuid: "90000008000000006",
+    driverName: "Alex_Nords",
+    carModel: "ks_lamborghini_huracan_gt3",
+    carName: "Lamborghini Huracan GT3",
+    trackId: "spa",
+    lapMs: 138920,
+    gapMs: 30500,
+    s1Ms: 36990,
+    s2Ms: 62910,
+    s3Ms: 39020,
+    sectorsEstimated: false,
+    cuts: 0,
+    valid: true,
+    grip: 0.97,
+    maxSpeedKmh: 271.5,
+    recordedAt: nowSec - 172800,
+    source: "stracker",
+    invalidatedByAdmin: false,
+  },
+  {
+    rank: 7,
+    lapId: 1007,
+    driverGuid: "90000008000000001",
+    driverName: "Lin_Racing",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    trackId: "spa",
+    lapMs: 107980,
+    gapMs: 0,
+    s1Ms: 28650,
+    s2Ms: 48690,
+    s3Ms: 30640,
+    sectorsEstimated: true,
+    cuts: 1,
+    valid: false,
+    grip: 0.99,
+    maxSpeedKmh: 335.1,
+    recordedAt: nowSec - 420,
+    source: "live",
+    invalidatedByAdmin: false,
+  },
+];
+
+export const MOCK_RECORDS: TrackRecord[] = [
+  {
+    trackId: "spa",
+    trackName: "Circuit de Spa-Francorchamps",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    driverGuid: "90000008000000001",
+    driverName: "Lin_Racing",
+    lapMs: 108420,
+    recordedAt: nowSec - 180,
+    totalLaps: 62,
+  },
+  {
+    trackId: "spa",
+    trackName: "Circuit de Spa-Francorchamps",
+    carModel: "ks_porsche_911_gt3_r_2016",
+    carName: "Porsche 911 GT3 R",
+    driverGuid: "90000008000000004",
+    driverName: "Chen_GT3",
+    lapMs: 136840,
+    recordedAt: nowSec - 620,
+    totalLaps: 84,
+  },
+  {
+    trackId: "monza",
+    trackName: "Autodromo Nazionale Monza",
+    carModel: "ks_ferrari_f2004",
+    carName: "Ferrari F2004",
+    driverGuid: "90000008000000002",
+    driverName: "Kimi_Apex",
+    lapMs: 80145,
+    recordedAt: nowSec - 98000,
+    totalLaps: 51,
+  },
+  {
+    trackId: "mugello",
+    trackName: "Autodromo Internazionale del Mugello",
+    carModel: "bmw_m4_gt3",
+    carName: "BMW M4 GT3",
+    driverGuid: "90000008000000005",
+    driverName: "Sato_Works",
+    lapMs: 107230,
+    recordedAt: nowSec - 210000,
+    totalLaps: 38,
+  },
+];
+
+export const MOCK_DRIVERS: DriverSummary[] = [
+  { guid: "90000008000000001", name: "Lin_Racing", totalLaps: 148, validLaps: 132, bestTrack: "spa", lastSeen: nowSec - 12 },
+  { guid: "90000008000000002", name: "Kimi_Apex", totalLaps: 112, validLaps: 98, bestTrack: "spa", lastSeen: nowSec - 25 },
+  { guid: "90000008000000003", name: "Max_Telemetry", totalLaps: 94, validLaps: 81, bestTrack: "monza", lastSeen: nowSec - 60 },
+  { guid: "90000008000000004", name: "Chen_GT3", totalLaps: 205, validLaps: 189, bestTrack: "spa", lastSeen: nowSec - 40 },
+  { guid: "90000008000000005", name: "Sato_Works", totalLaps: 76, validLaps: 67, bestTrack: "mugello", lastSeen: nowSec - 85 },
+  { guid: "90000008000000006", name: "Alex_Nords", totalLaps: 52, validLaps: 41, bestTrack: "spa", lastSeen: nowSec - 150 },
+];
+
+export const MOCK_SESSIONS: SessionSummary[] = [
+  {
+    id: "sess-live-spa-01",
+    trackId: "spa",
+    trackName: "Circuit de Spa-Francorchamps",
+    type: 1,
+    name: "Practice",
+    startedAt: nowSec - 1140,
+    endedAt: null,
+    lapCount: 45,
+    driverCount: 6,
+  },
+  {
+    id: "stracker:412",
+    trackId: "spa",
+    trackName: "Circuit de Spa-Francorchamps",
+    type: 3,
+    name: "GT3 Endurance Sprint",
+    startedAt: nowSec - 90000,
+    endedAt: nowSec - 86400,
+    lapCount: 118,
+    driverCount: 12,
+  },
+  {
+    id: "stracker:409",
+    trackId: "monza",
+    trackName: "Autodromo Nazionale Monza",
+    type: 2,
+    name: "F2004 Qualify",
+    startedAt: nowSec - 180000,
+    endedAt: nowSec - 178200,
+    lapCount: 64,
+    driverCount: 9,
+  },
+];
+
+export function buildMockDriverDetail(guid: string): DriverDetailResponse {
+  const summary = MOCK_DRIVERS.find((d) => d.guid === guid) ?? MOCK_DRIVERS[0];
+  const progression: DriverDetailResponse["progression"] = [];
+  const baseMs = 111800;
+  for (let i = 0; i < 18; i++) {
+    const valid = i % 5 !== 2;
+    const jitter = ((i * 37) % 11) * 90 - 400;
+    const trend = Math.round(baseMs - i * 190 + jitter);
+    progression.push({
+      recordedAt: nowSec - (18 - i) * 3600,
+      lapMs: valid ? trend : trend - 620,
+      valid,
+      trackId: "spa",
+      carModel: "ks_ferrari_f2004",
+    });
+  }
+  for (let i = 0; i < 10; i++) {
+    const valid = i % 4 !== 1;
+    progression.push({
+      recordedAt: nowSec - (10 - i) * 5400,
+      lapMs: 138500 - i * 160 + (i % 3) * 140,
+      valid,
+      trackId: "spa",
+      carModel: "ks_porsche_911_gt3_r_2016",
+    });
+  }
+
+  return {
+    driver: {
+      guid: summary.guid,
+      name: summary.name,
+      firstSeen: nowSec - 86400 * 24,
+      lastSeen: summary.lastSeen,
+      totalLaps: summary.totalLaps,
+      validLaps: summary.validLaps,
+    },
+    pbs: MOCK_LEADERBOARD_ENTRIES.filter((e) => e.valid && e.driverGuid === summary.guid).length
+      ? MOCK_LEADERBOARD_ENTRIES.filter((e) => e.valid && e.driverGuid === summary.guid)
+      : [
+          {
+            ...MOCK_LEADERBOARD_ENTRIES[0],
+            driverGuid: summary.guid,
+            driverName: summary.name,
+          },
+        ],
+    recentLaps: MOCK_LEADERBOARD_ENTRIES.slice(0, 6).map((e, idx) => ({
+      ...e,
+      lapId: 2000 + idx,
+      driverGuid: summary.guid,
+      driverName: summary.name,
+    })),
+    progression,
+  };
+}
+
+export function buildMockSessionDetail(id: string): SessionDetailResponse {
+  const sess = MOCK_SESSIONS.find((s) => s.id === id) ?? MOCK_SESSIONS[0];
+  return {
+    session: {
+      ...sess,
+      durationMin: 60,
+      laps: sess.type === 3 ? 12 : 0,
+      weather: "3_clear",
+    },
+    classification: [
+      {
+        rank: 1,
+        driverGuid: "90000008000000001",
+        driverName: "Lin_Racing",
+        carModel: "ks_ferrari_f2004",
+        carName: "Ferrari F2004",
+        bestLapMs: 108420,
+        totalLaps: 10,
+        validLaps: 9,
+        cuts: 1,
+        gapMs: 0,
+      },
+      {
+        rank: 2,
+        driverGuid: "90000008000000002",
+        driverName: "Kimi_Apex",
+        carModel: "ks_ferrari_f2004",
+        carName: "Ferrari F2004",
+        bestLapMs: 108910,
+        totalLaps: 8,
+        validLaps: 8,
+        cuts: 0,
+        gapMs: 490,
+      },
+      {
+        rank: 3,
+        driverGuid: "90000008000000003",
+        driverName: "Max_Telemetry",
+        carModel: "ks_ferrari_f2004",
+        carName: "Ferrari F2004",
+        bestLapMs: 109540,
+        totalLaps: 7,
+        validLaps: 6,
+        cuts: 2,
+        gapMs: 1120,
+      },
+      {
+        rank: 4,
+        driverGuid: "90000008000000004",
+        driverName: "Chen_GT3",
+        carModel: "ks_porsche_911_gt3_r_2016",
+        carName: "Porsche 911 GT3 R",
+        bestLapMs: 136840,
+        totalLaps: 11,
+        validLaps: 11,
+        cuts: 0,
+        gapMs: 28420,
+      },
+    ],
+    laps: MOCK_LEADERBOARD_ENTRIES,
+  };
+}
+
+export const MOCK_SERVER_CONFIG: ServerFullConfig = {
+  server: {
+    name: "AC Hub Asia · Spa GT3 & F1 [Demo]",
+    password: "",
+    adminPassword: "demo-admin-password",
+    maxClients: 24,
+    udpPort: 9600,
+    tcpPort: 9600,
+    httpPort: 8081,
+    track: "spa",
+    configTrack: "",
+    cars: ["ks_ferrari_f2004", "ks_porsche_911_gt3_r_2016", "bmw_m4_gt3"],
+    sunAngle: 48,
+    timeOfDayMult: 1,
+    legalTyres: "M;S",
+    fuelRate: 100,
+    damageMultiplier: 0,
+    tyreWearRate: 100,
+    allowedTyresOut: 3,
+    absAllowed: 1,
+    tcAllowed: 1,
+    stabilityAllowed: 0,
+    autoclutchAllowed: 0,
+    tyreBlanketsAllowed: 1,
+    forceVirtualMirror: 1,
+    pickupModeEnabled: 1,
+    lockedEntryList: 0,
+    loopMode: 1,
+    welcomeMessage: "motd.txt",
+    raceOverTime: 180,
+    resultScreenTime: 90,
+    startRule: 2,
+  },
+  sessions: {
+    practice: { enabled: true, name: "Practice", time: 60, laps: 0, isOpen: 1, waitTime: 0 },
+    qualify: { enabled: true, name: "Qualify", time: 15, laps: 0, isOpen: 1, waitTime: 0 },
+    race: { enabled: true, name: "Race", time: 0, laps: 10, isOpen: 1, waitTime: 60 },
+  },
+  weather: [
+    {
+      graphics: "3_clear",
+      baseTemperatureAmbient: 21,
+      baseTemperatureRoad: 28,
+      variationAmbient: 1,
+      variationRoad: 2,
+      windBaseSpeedMin: 2,
+      windBaseSpeedMax: 8,
+      windBaseDirection: 45,
+      windVariationDirection: 15,
+    },
+  ],
+  dynamicTrack: {
+    sessionStart: 96,
+    randomness: 2,
+    sessionTransfer: 90,
+    lapGain: 10,
+  },
+  entryList: [
+    {
+      carId: 0,
+      model: "ks_ferrari_f2004",
+      skin: "00_default",
+      driverName: "Lin_Racing",
+      team: "AC Hub Team",
+      guid: "90000008000000001",
+      ballast: 0,
+      restrictor: 0,
+      spectatorMode: 0,
+      fixedSetup: "",
+    },
+    {
+      carId: 1,
+      model: "ks_porsche_911_gt3_r_2016",
+      skin: "911_manthey",
+      driverName: "",
+      team: "",
+      guid: "",
+      ballast: 15,
+      restrictor: 0,
+      spectatorMode: 0,
+      fixedSetup: "",
+    },
+  ],
+  extraCfg: {
+    minimumCspVersion: 2651,
+    useSteamAuth: true,
+    enableWeatherFx: true,
+    enableRealTime: false,
+    enableAi: false,
+    enableCarReset: false,
+    enableGlobalDrs: true,
+    enableUnlimitedP2p: true,
+    forceLights: false,
+    serverDescription: "AC Hub 演示服务器配置（支持 CSP WeatherFX 与实时遥测）",
+  },
+};
+
+export const MOCK_PRESETS: PresetSummary[] = [
+  { id: "preset-spa-f1", name: "Spa F2004 冲刺练习", updatedAt: nowSec - 86400 },
+  { id: "preset-gt3-endurance", name: "GT3 混跑排位+正赛", updatedAt: nowSec - 259200 },
+];
+
+export const MOCK_SERVER_STATUS: ServerStatus = {
+  managed: false,
+  running: true,
+  pid: 0,
+  uptimeSec: 18420,
+  restarts: 0,
+  lastError: "",
+};
+
+export const MOCK_CONTENT: ContentListResponse = {
+  cars: [
+    { model: "ks_ferrari_f2004", name: "Ferrari F2004", brand: "Ferrari", skins: ["00_default", "01_red", "02_scuderia"] },
+    { model: "ks_porsche_911_gt3_r_2016", name: "Porsche 911 GT3 R", brand: "Porsche", skins: ["911_manthey", "00_white"] },
+    { model: "bmw_m4_gt3", name: "BMW M4 GT3", brand: "BMW", skins: ["07_m_sport"] },
+    { model: "ks_lamborghini_huracan_gt3", name: "Lamborghini Huracan GT3", brand: "Lamborghini", skins: ["63_squadra"] },
+  ],
+  tracks: [
+    { id: "spa", track: "spa", layout: "", name: "Circuit de Spa-Francorchamps", lengthM: 7004, hasMap: false },
+    { id: "monza", track: "monza", layout: "", name: "Autodromo Nazionale Monza", lengthM: 5793, hasMap: true },
+    { id: "ks_red_bull_ring|layout_gp", track: "ks_red_bull_ring", layout: "layout_gp", name: "Red Bull Ring GP", lengthM: 4318, hasMap: false },
+  ],
+};
+
+export const MOCK_NOTIFIERS: NotifierConfig[] = [
+  {
+    id: "notif-discord-1",
+    kind: "discord",
+    url: "https://discord.com/api/webhooks/000000000000000000/example-token",
+    token: "",
+    target: "#ac-lap-records",
+    events: ["pb", "record", "session_end"],
+    enabled: true,
+  },
+  {
+    id: "notif-onebot-1",
+    kind: "onebot",
+    url: "http://127.0.0.1:3000/send_group_msg",
+    token: "example-onebot-token",
+    target: "100000001",
+    events: ["record", "session_end"],
+    enabled: true,
+  },
+];
+
+export const MOCK_SETTINGS: AdminSettings = {
+  "sectors:spa": [0.31, 0.72],
+  "sectors:monza": [0.3333, 0.6667],
+};
