@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ListOrdered, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { AlertCircle, ListOrdered, Plus, RotateCcw, Save, Sparkles, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import type { ServerEntrySlot, ServerFullConfig } from "@/api/types";
 import { cn } from "@/lib/cn";
@@ -95,12 +95,49 @@ export function EntryListTab() {
       setMsg({ ok: false, text: "请先在「赛事配置」选择至少 1 款可用车型后再生成。" });
       return;
     }
-    const generated = generateEntryList(allowedCars, cfg.server.maxClients);
+    const validCarSet = new Set(allowedCars.map((c) => c.trim()).filter(Boolean));
+    const targetCount = Math.max(1, Math.min(64, Math.floor(cfg.server.maxClients) || 1));
+    const keptCount = cfg.entryList
+      .filter((slot) => validCarSet.has(slot.model))
+      .slice(0, targetCount).length;
+    const droppedCount = cfg.entryList.length - keptCount;
+    if (
+      droppedCount > 0 &&
+      !window.confirm(
+        `此操作将移除 ${droppedCount} 个超出最大人数或车型已取消的已有车位（含其绑定车手/BoP 配置），确定继续吗？`
+      )
+    ) {
+      return;
+    }
+    const generated = generateEntryList(allowedCars, cfg.server.maxClients, cfg.entryList);
+    const addedCount = Math.max(0, generated.length - keptCount);
     setCfg({ ...cfg, entryList: generated });
     setCustomSkinRows({});
     setMsg({
       ok: true,
-      text: `已按可用车型与最大人数 ${cfg.server.maxClients} 生成 ${generated.length} 个车位，点击「保存」生效。`,
+      text: `已生成 ${generated.length} 个车位（保留 ${keptCount} 个已有车位，补齐 ${addedCount} 个新车位），点击「保存」生效。`,
+    });
+  };
+
+  const handleResetSlots = () => {
+    if (allowedCars.length === 0) {
+      setMsg({ ok: false, text: "请先在「赛事配置」选择至少 1 款可用车型后再重置。" });
+      return;
+    }
+    if (
+      cfg.entryList.length > 0 &&
+      !window.confirm(
+        `重置将清空当前 ${cfg.entryList.length} 个已有车位（含涂装、车手、GUID、BoP 与观战设置）并按可用车型全量重排，确定继续吗？`
+      )
+    ) {
+      return;
+    }
+    const generated = generateEntryList(allowedCars, cfg.server.maxClients, []);
+    setCfg({ ...cfg, entryList: generated });
+    setCustomSkinRows({});
+    setMsg({
+      ok: true,
+      text: `已全量重排为 ${generated.length} 个默认车位，点击「保存」生效。`,
     });
   };
 
@@ -135,6 +172,15 @@ export function EntryListTab() {
           >
             <Sparkles className="h-3.5 w-3.5 text-[var(--sector-yellow)]" />
             生成 Entry List
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={handleResetSlots}
+            disabled={allowedCars.length === 0}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            重置车位
           </Button>
           <Button size="sm" variant="secondary" onClick={addSlot}>
             <Plus className="h-3.5 w-3.5" /> 新增车位

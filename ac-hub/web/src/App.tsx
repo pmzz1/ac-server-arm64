@@ -77,10 +77,14 @@ function applyWsMessage(prev: LiveSnapshot | null, msg: LiveWsMessage): LiveSnap
 function AppShell() {
   const [liveState, setLiveState] = useState<LiveSnapshot | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [lastWsAt, setLastWsAt] = useState<number>(0);
 
   useEffect(() => {
     const handle = connectLiveWs(
-      (msg) => setLiveState((prev) => applyWsMessage(prev, msg)),
+      (msg) => {
+        setLastWsAt(Date.now());
+        setLiveState((prev) => applyWsMessage(prev, msg));
+      },
       setWsConnected
     );
     return () => handle.close();
@@ -91,7 +95,7 @@ function AppShell() {
       <Navbar wsConnected={wsConnected} />
       <main className="mx-auto w-full max-w-[1980px] flex-1 px-3 py-4 sm:px-6 sm:py-5">
         <Routes>
-          <Route path="/" element={<LivePage liveState={liveState} wsConnected={wsConnected} />} />
+          <Route path="/" element={<LivePage liveState={liveState} wsConnected={wsConnected} lastWsAt={lastWsAt} />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />
           <Route path="/drivers" element={<DriversPage />} />
           <Route path="/drivers/:guid" element={<DriverDetailPage />} />

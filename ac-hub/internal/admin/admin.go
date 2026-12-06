@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -30,6 +31,7 @@ type Manager struct {
 	auth    *authStore
 	proc    *processManager
 	uploads *uploadManager
+	cfgMu   sync.Mutex
 }
 
 // New initializes the admin Manager, ensuring an initial admin user and default preset exist.
@@ -126,6 +128,7 @@ func (m *Manager) Routes(r chi.Router) {
 			ar.Delete("/notifiers/{id}", m.handleDeleteNotifier)
 			ar.Post("/notifiers/{id}/test", m.handleTestNotifier)
 
+			ar.Get("/laps", m.handleListAdminLaps)
 			ar.Post("/laps/{id}/invalidate", m.handleInvalidateLap)
 			ar.Get("/settings", m.handleGetSettings)
 			ar.Put("/settings", m.handlePutSettings)

@@ -32,9 +32,11 @@ export function SettingsTab() {
     queryFn: api.getSettings,
   });
 
-  const { data: board } = useQuery({
-    queryKey: ["leaderboard-admin-all"],
-    queryFn: () => api.getLeaderboard({ validOnly: false, limit: 50 }),
+  const [onlyInvalidated, setOnlyInvalidated] = useState(false);
+
+  const { data: entries = [], isLoading: lapsLoading } = useQuery({
+    queryKey: ["admin-laps", onlyInvalidated],
+    queryFn: () => api.getAdminLaps({ onlyInvalidated, limit: 100 }),
   });
 
   const [rows, setRows] = useState<SectorRow[]>([]);
@@ -80,12 +82,10 @@ export function SettingsTab() {
     mutationFn: ({ lapId, invalidated }: { lapId: number; invalidated: boolean }) =>
       api.invalidateLap(lapId, invalidated),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["leaderboard-admin-all"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-laps"] });
       queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
     },
   });
-
-  const entries = board?.entries ?? [];
 
   return (
     <div className="space-y-5">
@@ -222,14 +222,34 @@ export function SettingsTab() {
 
       {/* Lap Invalidation Management */}
       <Card className="overflow-hidden">
-        <CardHeader>
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <ShieldAlert className="size-4 text-[#e10600]" />
             <CardTitle>圈速审核</CardTitle>
             <CountPill count={entries.length} />
           </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={!onlyInvalidated ? "primary" : "outline"}
+              onClick={() => setOnlyInvalidated(false)}
+            >
+              全部记录
+            </Button>
+            <Button
+              size="sm"
+              variant={onlyInvalidated ? "primary" : "outline"}
+              onClick={() => setOnlyInvalidated(true)}
+            >
+              仅已作废
+            </Button>
+          </div>
         </CardHeader>
-        {entries.length === 0 ? (
+        {lapsLoading ? (
+          <div className="py-12 text-center text-sm text-[var(--text-secondary)]">
+            正在加载圈速审核记录...
+          </div>
+        ) : entries.length === 0 ? (
           <EmptyState
             icon={ShieldAlert}
             title="暂无待审核圈速"

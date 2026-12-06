@@ -407,6 +407,12 @@ export interface ContentTrack {
   lengthM: number;
   hasMap: boolean;
   ready: boolean;
+  country?: string;
+  city?: string;
+  pitboxes?: number;
+  run?: string;
+  hasPreview?: boolean;
+  hasOutline?: boolean;
 }
 
 export interface ContentListResponse {

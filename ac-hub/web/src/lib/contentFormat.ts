@@ -31,13 +31,28 @@ export function formatCarName(rawName: string | undefined, carModel: string): st
   return getDisplayContentName(rawName, carModel);
 }
 
-export function generateEntryList(cars: string[], maxClients: number): ServerEntrySlot[] {
+export function generateEntryList(
+  cars: string[],
+  maxClients: number,
+  existingSlots?: ServerEntrySlot[]
+): ServerEntrySlot[] {
   const validCars = cars.map((c) => c.trim()).filter(Boolean);
   if (validCars.length === 0) return [];
+  const validCarSet = new Set(validCars);
   const count = Math.max(1, Math.min(64, Math.floor(maxClients) || 1));
-  return Array.from({ length: count }, (_, idx) => ({
-    carId: idx,
-    model: validCars[idx % validCars.length],
+
+  const kept: ServerEntrySlot[] = (existingSlots ?? [])
+    .filter((slot) => validCarSet.has(slot.model))
+    .slice(0, count)
+    .map((slot, idx) => ({
+      ...slot,
+      carId: idx,
+    }));
+
+  const needed = count - kept.length;
+  const added: ServerEntrySlot[] = Array.from({ length: needed }, (_, i) => ({
+    carId: kept.length + i,
+    model: validCars[i % validCars.length],
     skin: "random_skin",
     driverName: "",
     team: "",
@@ -47,4 +62,6 @@ export function generateEntryList(cars: string[], maxClients: number): ServerEnt
     spectatorMode: 0,
     fixedSetup: "",
   }));
+
+  return [...kept, ...added];
 }

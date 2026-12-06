@@ -165,6 +165,119 @@ func (m *Manager) handleTestNotifier(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+type adminModerationLap struct {
+	LapID              int64   `json:"lapId"`
+	DriverGUID         string  `json:"driverGuid"`
+	DriverName         string  `json:"driverName"`
+	CarModel           string  `json:"carModel"`
+	CarName            string  `json:"carName"`
+	TrackID            string  `json:"trackId"`
+	LapMs              int     `json:"lapMs"`
+	S1Ms               *int    `json:"s1Ms,omitempty"`
+	S2Ms               *int    `json:"s2Ms,omitempty"`
+	S3Ms               *int    `json:"s3Ms,omitempty"`
+	SectorsEstimated   bool    `json:"sectorsEstimated"`
+	Cuts               int     `json:"cuts"`
+	Valid              bool    `json:"valid"`
+	Grip               float64 `json:"grip"`
+	MaxSpeedKmh        float64 `json:"maxSpeedKmh"`
+	RecordedAt         int64   `json:"recordedAt"`
+	Source             string  `json:"source"`
+	InvalidatedByAdmin bool    `json:"invalidatedByAdmin"`
+}
+
+func (m *Manager) handleListAdminLaps(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := 100
+	if raw := strings.TrimSpace(q.Get("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			if n > 200 {
+				n = 200
+			}
+			limit = n
+		}
+	}
+	onlyInvalidated := strings.EqualFold(q.Get("onlyInvalidated"), "true") || q.Get("onlyInvalidated") == "1"
+	trackFilter := strings.TrimSpace(q.Get("track"))
+
+	conds := []string{"1=1"}
+	args := make([]any, 0, 3)
+	if onlyInvalidated {
+		conds = append(conds, "l.invalidated_by_admin = 1")
+	}
+	if trackFilter != "" {
+		conds = append(conds, "l.track_id = ?")
+		args = append(args, trackFilter)
+	}
+	args = append(args, limit)
+
+	query := `
+		SELECT
+			l.id, l.driver_guid, COALESCE(d.name, l.driver_guid),
+			l.car_model, COALESCE(c.name, l.car_model), l.track_id,
+			l.lap_ms, l.s1_ms, l.s2_ms, l.s3_ms, l.sectors_estimated,
+			l.cuts, l.valid, l.grip, l.max_speed_kmh, l.recorded_at,
+			l.source, l.invalidated_by_admin
+		FROM laps l
+		LEFT JOIN drivers d ON d.guid = l.driver_guid
+		LEFT JOIN cars c ON c.model = l.car_model
+		WHERE ` + strings.Join(conds, " AND ") + `
+		ORDER BY l.recorded_at DESC, l.id DESC
+		LIMIT ?`
+
+	rows, err := m.db.QueryContext(r.Context(), query, args...)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	defer rows.Close()
+
+	list := make([]adminModerationLap, 0)
+	for rows.Next() {
+		var item adminModerationLap
+		var s1, s2, s3 sql.NullInt64
+		var secEst, validInt, invInt int
+		var grip, maxSpd sql.NullFloat64
+		if err := rows.Scan(
+			&item.LapID, &item.DriverGUID, &item.DriverName,
+			&item.CarModel, &item.CarName, &item.TrackID,
+			&item.LapMs, &s1, &s2, &s3, &secEst,
+			&item.Cuts, &validInt, &grip, &maxSpd, &item.RecordedAt,
+			&item.Source, &invInt,
+		); err != nil {
+			writeError(w, http.StatusInternalServerError, "database error")
+			return
+		}
+		if s1.Valid {
+			v := int(s1.Int64)
+			item.S1Ms = &v
+		}
+		if s2.Valid {
+			v := int(s2.Int64)
+			item.S2Ms = &v
+		}
+		if s3.Valid {
+			v := int(s3.Int64)
+			item.S3Ms = &v
+		}
+		item.SectorsEstimated = secEst != 0
+		item.Valid = validInt != 0
+		if grip.Valid {
+			item.Grip = grip.Float64
+		}
+		if maxSpd.Valid {
+			item.MaxSpeedKmh = maxSpd.Float64
+		}
+		item.InvalidatedByAdmin = invInt != 0
+		list = append(list, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeError(w, http.StatusInternalServerError, "database error")
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
 type invalidateLapRequest struct {
 	Invalidated *bool `json:"invalidated"`
 }

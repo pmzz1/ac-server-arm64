@@ -225,14 +225,18 @@ func (m *Manager) handleApplyPreset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "corrupt preset json")
 		return
 	}
+	m.cfgMu.Lock()
 	if err := m.validateServerFullConfig(cfg); err != nil {
+		m.cfgMu.Unlock()
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := m.writeServerFullConfig(cfg); err != nil {
+		m.cfgMu.Unlock()
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	m.cfgMu.Unlock()
 
 	if m.proc.IsRunning() {
 		if err := m.proc.Restart(); err != nil {

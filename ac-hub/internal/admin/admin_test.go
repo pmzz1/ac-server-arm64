@@ -1375,6 +1375,129 @@ func TestScanCarsMetadataAndPreviewFlags(t *testing.T) {
 	}
 }
 
+func TestHardeningSecureCookieAdminLapsAndTrackAssets(t *testing.T) {
+	env := setupTestEnv(t, false)
+	initPass := env.logCap.attrs["password"]
+
+	// 1. Login over X-Forwarded-Proto: https sets Secure=true cookie
+	body, _ := json.Marshal(map[string]string{"username": "admin", "password": initPass})
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	env.router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 login over xfp https, got %d", rec.Code)
+	}
+	var httpsCookie *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == sessionCookieName {
+			httpsCookie = c
+			break
+		}
+	}
+	if httpsCookie == nil || !httpsCookie.Secure || !httpsCookie.HttpOnly {
+		t.Fatalf("expected Secure+HttpOnly cookie under X-Forwarded-Proto: https, got %+v", httpsCookie)
+	}
+
+	// 2. GET /api/admin/laps returns invalidated lap even when same driver has a valid lap on same track+car
+	_, err := env.db.Exec(`INSERT INTO sessions (id, track_id, type, name, started_at) VALUES ('sess-test-1', 'spa', 1, 'Practice', 1000)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = env.db.Exec(`INSERT INTO drivers (guid, name, first_seen, last_seen) VALUES ('90000008000000099', 'Tester', 1000, 2000)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = env.db.Exec(`INSERT INTO laps (session_id, driver_guid, car_model, track_id, lap_ms, cuts, valid, grip, max_speed_kmh, recorded_at, source, invalidated_by_admin) VALUES
+		('sess-test-1', '90000008000000099', 'tatuusfa1', 'spa', 120000, 0, 1, 0.99, 240, 1500, 'live', 0),
+		('sess-test-1', '90000008000000099', 'tatuusfa1', 'spa', 118000, 0, 1, 0.99, 242, 1600, 'live', 1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lapsRec := doReq(t, env.router, http.MethodGet, "/api/admin/laps?onlyInvalidated=1", nil, httpsCookie, false)
+	if lapsRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/laps status=%d body=%s", lapsRec.Code, lapsRec.Body.String())
+	}
+	var modLaps []adminModerationLap
+	if err := json.Unmarshal(lapsRec.Body.Bytes(), &modLaps); err != nil {
+		t.Fatal(err)
+	}
+	if len(modLaps) != 1 || !modLaps[0].InvalidatedByAdmin || modLaps[0].LapMs != 118000 {
+		t.Fatalf("expected invalidated lap to be returned directly, got %+v", modLaps)
+	}
+
+	// 3. scanTracks populates country, city, pitboxes, run, hasPreview, hasOutline
+	tracksDir := t.TempDir()
+	tr := filepath.Join(tracksDir, "ks_silverstone")
+	if err := os.MkdirAll(filepath.Join(tr, "national", "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(tr, "ui", "national"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tr, "national", "data", "surfaces.ini"), []byte("[SURFACE_0]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uiTrack := `{"name":"Silverstone - National","country":"Great Britain","city":"Silverstone","length":"2638","pitboxes":"24","run":"clockwise"}`
+	if err := os.WriteFile(filepath.Join(tr, "ui", "national", "ui_track.json"), []byte(uiTrack), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tr, "ui", "national", "preview.jpg"), []byte{0xff, 0xd8}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tr, "ui", "national", "outline.png"), []byte{0x89, 0x50}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scanned := scanTracks(tracksDir)
+	if len(scanned) != 1 {
+		t.Fatalf("expected 1 track layout, got %+v", scanned)
+	}
+	st0 := scanned[0]
+	if st0.Name != "Silverstone - National" || st0.Country != "Great Britain" || st0.Pitboxes != 24 || st0.LengthM != 2638 || st0.Run != "clockwise" || !st0.HasPreview || !st0.HasOutline {
+		t.Fatalf("unexpected scanned track metadata: %+v", st0)
+	}
+
+	// 4. Upload completion rejects with 409 while a chunk writer is active
+	initRec := doReq(t, env.router, http.MethodPost, "/api/admin/content/upload/init", map[string]any{
+		"filename": "test.zip",
+		"size":     10,
+		"kind":     "car",
+	}, httpsCookie, true)
+	if initRec.Code != http.StatusOK {
+		t.Fatalf("upload init failed: %d", initRec.Code)
+	}
+	var initResp struct {
+		UploadID string `json:"uploadId"`
+	}
+	_ = json.Unmarshal(initRec.Body.Bytes(), &initResp)
+	env.mgr.uploads.mu.Lock()
+	sess := env.mgr.uploads.uploads[initResp.UploadID]
+	sess.mu.Lock()
+	sess.activeWriters = 1
+	sess.mu.Unlock()
+	env.mgr.uploads.mu.Unlock()
+
+	compRec := doReq(t, env.router, http.MethodPost, "/api/admin/content/upload/complete", map[string]string{
+		"uploadId": initResp.UploadID,
+	}, httpsCookie, true)
+	if compRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 Conflict when activeWriters > 0, got %d body=%s", compRec.Code, compRec.Body.String())
+	}
+	env.mgr.uploads.mu.Lock()
+	_, stillPresent := env.mgr.uploads.uploads[initResp.UploadID]
+	if stillPresent {
+		sess.mu.Lock()
+		sess.activeWriters = 0
+		sess.mu.Unlock()
+	}
+	env.mgr.uploads.mu.Unlock()
+	if !stillPresent {
+		t.Fatalf("expected upload session to remain intact after 409 conflict")
+	}
+}
+
 func buildTestZip(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer

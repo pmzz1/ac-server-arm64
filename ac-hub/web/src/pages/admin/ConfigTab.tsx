@@ -10,6 +10,7 @@ import {
   CloudSun,
   Cpu,
   Gauge,
+  MapPin,
   Plus,
   Save,
   Search,
@@ -19,7 +20,13 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api, getCarBadgeUrl, getCarPreviewUrl } from "@/api/client";
+import {
+  api,
+  getCarBadgeUrl,
+  getCarPreviewUrl,
+  getTrackOutlineUrl,
+  getTrackPreviewUrl,
+} from "@/api/client";
 import type {
   ContentCar,
   ContentTrack,
@@ -29,6 +36,7 @@ import type {
 } from "@/api/types";
 import { cn } from "@/lib/cn";
 import {
+  formatTrackName,
   generateEntryList,
   getDisplayContentName,
   prettyContentName,
@@ -112,6 +120,10 @@ export function ConfigTab({ managed }: { managed: boolean }) {
   const [presetName, setPresetName] = useState("");
   const [trackDropdownOpen, setTrackDropdownOpen] = useState(false);
   const [trackSearch, setTrackSearch] = useState("");
+  const [hoverTrackId, setHoverTrackId] = useState<string | null>(null);
+  const [trackPreviewError, setTrackPreviewError] = useState(false);
+  const [trackOutlineError, setTrackOutlineError] = useState(false);
+  const [trackMapFallbackError, setTrackMapFallbackError] = useState(false);
   const [carSearch, setCarSearch] = useState("");
   const [previewModel, setPreviewModel] = useState("");
   const [previewImgError, setPreviewImgError] = useState(false);
@@ -143,6 +155,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     const handleClickOutside = (e: MouseEvent) => {
       if (trackDropdownRef.current && !trackDropdownRef.current.contains(e.target as Node)) {
         setTrackDropdownOpen(false);
+        setHoverTrackId(null);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -179,6 +192,14 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     );
   }, [trackGroups, trackSearch]);
 
+  const trackMap = useMemo(() => {
+    const m = new Map<string, ContentTrack>();
+    for (const t of content?.tracks ?? []) {
+      m.set(t.id, t);
+    }
+    return m;
+  }, [content?.tracks]);
+
   const carMap = useMemo(() => {
     const m = new Map<string, ContentCar>();
     for (const c of content?.cars ?? []) {
@@ -208,10 +229,35 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     return cfg?.server.cars[0] || filteredCars[0]?.model || content?.cars[0]?.model || "";
   }, [previewModel, carMap, cfg?.server.cars, filteredCars, content?.cars]);
 
+  const activeTrackId = useMemo(() => {
+    if (!cfg) return "";
+    const layouts =
+      trackGroups.find((g) => g.track === cfg.server.track)?.layouts ?? [];
+    const matched = layouts.find((l) => l.layout === cfg.server.configTrack);
+    if (matched) return matched.id;
+    if (layouts.length > 0 && !cfg.server.configTrack) return layouts[0].id;
+    return cfg.server.configTrack
+      ? `${cfg.server.track}|${cfg.server.configTrack}`
+      : cfg.server.track;
+  }, [cfg, trackGroups]);
+
+  const previewTrackId = hoverTrackId || activeTrackId;
+
+  useEffect(() => {
+    setTrackPreviewError(false);
+    setTrackOutlineError(false);
+    setTrackMapFallbackError(false);
+  }, [previewTrackId]);
+
   useEffect(() => {
     setPreviewImgError(false);
     setBadgeImgError(false);
   }, [activePreviewModel]);
+
+  const isDirty = useMemo(
+    () => Boolean(cfg && remoteCfg && JSON.stringify(cfg) !== JSON.stringify(remoteCfg)),
+    [cfg, remoteCfg]
+  );
 
   const notifySuccess = (text: string) => {
     setFeedback({ type: "success", text });
@@ -246,7 +292,17 @@ export function ConfigTab({ managed }: { managed: boolean }) {
 
   const applyPresetMutation = useMutation({
     mutationFn: (id: string) => api.applyPreset(id),
-    onSuccess: () => notifySuccess("预设已写入并应用"),
+    onSuccess: async () => {
+      try {
+        const fresh = await api.getAdminConfig();
+        queryClient.setQueryData(["admin-config"], fresh);
+        setCfg(structuredClone(fresh));
+        notifySuccess("预设已写入并应用");
+      } catch {
+        await queryClient.invalidateQueries({ queryKey: ["admin-config"] });
+        notifyError("预设已应用到服务器，但刷新表单失败，请刷新页面后再编辑。");
+      }
+    },
     onError: (err) => notifyError(err instanceof Error ? err.message : "应用预设失败"),
   });
 
@@ -304,10 +360,25 @@ export function ConfigTab({ managed }: { managed: boolean }) {
       notifyError("请先勾选至少 1 款可用车型，再生成 Entry List。");
       return;
     }
-    const generated = generateEntryList(cfg.server.cars, cfg.server.maxClients);
+    const validCarSet = new Set(cfg.server.cars.map((c) => c.trim()).filter(Boolean));
+    const targetCount = Math.max(1, Math.min(64, Math.floor(cfg.server.maxClients) || 1));
+    const keptCount = cfg.entryList
+      .filter((slot) => validCarSet.has(slot.model))
+      .slice(0, targetCount).length;
+    const droppedCount = cfg.entryList.length - keptCount;
+    if (
+      droppedCount > 0 &&
+      !window.confirm(
+        `此操作将移除 ${droppedCount} 个超出最大人数或车型已取消的已有车位（含其绑定车手/BoP 配置），确定继续吗？`
+      )
+    ) {
+      return;
+    }
+    const generated = generateEntryList(cfg.server.cars, cfg.server.maxClients, cfg.entryList);
+    const addedCount = Math.max(0, generated.length - keptCount);
     setCfg((prev) => (prev ? { ...prev, entryList: generated } : prev));
     notifySuccess(
-      `已按已选车型与最大人数 ${cfg.server.maxClients} 生成 ${generated.length} 个车位，点击「保存」后生效。`
+      `已生成 ${generated.length} 个车位（保留 ${keptCount} 个已有车位，补齐 ${addedCount} 个新车位），点击「保存」后生效。`
     );
   };
 
@@ -386,6 +457,45 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     cfg.entryList.length > 0 &&
     cfg.server.maxClients > cfg.entryList.length;
 
+  const previewTrack: ContentTrack | null = previewTrackId
+    ? trackMap.get(previewTrackId) ?? {
+        id: previewTrackId,
+        track: previewTrackId.split("|")[0] || previewTrackId,
+        layout: previewTrackId.split("|")[1] || "",
+        name: "",
+        lengthM: 0,
+        hasMap: false,
+        ready: true,
+        hasPreview: false,
+        hasOutline: false,
+      }
+    : null;
+
+  const showTrackPreviewImg = Boolean(
+    previewTrack && previewTrack.hasPreview !== false && !trackPreviewError
+  );
+  const showTrackOutlineImg = Boolean(
+    previewTrack && previewTrack.hasOutline !== false && !trackOutlineError
+  );
+  const showTrackMapFallback = Boolean(
+    !showTrackPreviewImg &&
+      !showTrackOutlineImg &&
+      previewTrack?.hasMap &&
+      !trackMapFallbackError
+  );
+
+  const trackRunLabel =
+    previewTrack?.run === "clockwise"
+      ? "顺时针"
+      : previewTrack?.run === "anticlockwise"
+        ? "逆时针"
+        : previewTrack?.run || "";
+  const trackRegionOrRun = previewTrack?.country
+    ? trackRunLabel
+      ? `${previewTrack.country} · ${trackRunLabel}`
+      : previewTrack.country
+    : previewTrack?.city || trackRunLabel || "—";
+
   const previewCar: ContentCar | null = activePreviewModel
     ? carMap.get(activePreviewModel) ?? {
         model: activePreviewModel,
@@ -404,7 +514,11 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
           基于服务端扫描内容配置赛道、车型、轮胎与比赛规则，保存前会自动校验匹配性。
         </p>
-        <Button variant="primary" disabled={saveConfigMutation.isPending} onClick={handleSave}>
+        <Button
+          variant="primary"
+          disabled={saveConfigMutation.isPending || applyPresetMutation.isPending}
+          onClick={handleSave}
+        >
           <Save className="h-4 w-4" />
           {saveConfigMutation.isPending ? "保存中..." : "保存"}
         </Button>
@@ -521,9 +635,19 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                     <Button
                       size="sm"
                       variant="primary"
-                      disabled={!managed || applyPresetMutation.isPending}
+                      disabled={!managed || saveConfigMutation.isPending || applyPresetMutation.isPending}
                       title={!managed ? "只读观察模式下已锁定预设写入" : undefined}
-                      onClick={() => applyPresetMutation.mutate(p.id)}
+                      onClick={() => {
+                        if (
+                          isDirty &&
+                          !window.confirm(
+                            "当前赛事配置有未保存修改，应用预设将覆盖当前表单并重启应用到服务器，确定继续吗？"
+                          )
+                        ) {
+                          return;
+                        }
+                        applyPresetMutation.mutate(p.id);
+                      }}
                     >
                       <Check className="h-3.5 w-3.5" /> 应用
                     </Button>
@@ -587,164 +711,338 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                 onChange={(e) => updateServer("adminPassword", e.target.value)}
               />
             </div>
+          </div>
 
-            {/* 1. Searchable Track Selector */}
-            <div className="relative sm:col-span-2" ref={trackDropdownRef}>
-              <label
-                title="TRACK"
-                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
-              >
-                赛道
-              </label>
-              <button
-                type="button"
-                onClick={() => setTrackDropdownOpen((o) => !o)}
-                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 text-left text-sm text-[var(--text-primary)] hover:border-[var(--border-strong)] focus:border-[#e10600] focus:outline-none cursor-pointer"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="truncate font-medium">
-                    {selectedTrackGroup
-                      ? selectedTrackGroup.displayName
-                      : prettyContentName(cfg.server.track)}
-                  </span>
-                  <span className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
-                    {cfg.server.track}
-                  </span>
-                  {!selectedTrackGroup && cfg.server.track && (
-                    <Badge variant="yellow" className="shrink-0">
-                      未扫描到
-                    </Badge>
-                  )}
-                </div>
-                <ChevronDown className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
-              </button>
-
-              {trackDropdownOpen && (
-                <div className="absolute left-0 right-0 z-30 mt-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl">
-                  <div className="border-b border-[var(--border-subtle)] p-2">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
-                      <Input
-                        value={trackSearch}
-                        onChange={(e) => setTrackSearch(e.target.value)}
-                        placeholder="搜索赛道名或 ID..."
-                        className="h-8 pl-8 text-sm"
-                        autoFocus
-                      />
-                    </div>
+          {/* 2. Track & Layout Dual-Column Preview Panel */}
+          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold tracking-wide text-[var(--text-secondary)]">
+                      赛道与布局
+                    </span>
+                    {selectedTrackGroup ? (
+                      <Badge variant="outline" className="tabular-telemetry">
+                        {formatTrackName(
+                          trackMap.get(activeTrackId)?.name,
+                          activeTrackId
+                        )}
+                      </Badge>
+                    ) : cfg.server.track ? (
+                      <Badge variant="yellow">未扫描到</Badge>
+                    ) : null}
                   </div>
-                  <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
-                    {filteredTrackGroups.length === 0 ? (
-                      <div className="py-4 text-center text-sm text-[var(--text-muted)]">无匹配赛道</div>
-                    ) : (
-                      filteredTrackGroups.map((g) => {
-                        const isSelected = g.track === cfg.server.track;
-                        return (
-                          <button
-                            key={g.track}
-                            type="button"
-                            disabled={g.allUnready}
-                            onClick={() => {
-                              const firstReady = g.layouts.find((l) => l.ready !== false);
-                              setCfg((prev) =>
-                                prev
-                                  ? {
-                                      ...prev,
-                                      server: {
-                                        ...prev.server,
-                                        track: g.track,
-                                        configTrack: firstReady?.layout ?? "",
-                                      },
-                                    }
-                                  : prev
-                              );
-                              setTrackDropdownOpen(false);
-                              setTrackSearch("");
-                            }}
-                            className={cn(
-                              "flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-sm transition-colors",
-                              g.allUnready
-                                ? "bg-[var(--bg-elevated)] cursor-not-allowed text-[var(--text-muted)]"
-                                : isSelected
-                                  ? "bg-[#e10600]/15 text-[var(--text-primary)] cursor-pointer"
-                                  : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                            )}
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium truncate">{g.displayName}</div>
-                              <div className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
-                                {g.track}
-                                {g.layouts.length > 1 ? ` · ${g.layouts.length} 个布局` : ""}
-                              </div>
+
+                  {/* Searchable Track Selector */}
+                  <div className="relative" ref={trackDropdownRef}>
+                    <label
+                      title="TRACK"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
+                    >
+                      赛道
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrackDropdownOpen((o) => {
+                          if (o) setHoverTrackId(null);
+                          return !o;
+                        });
+                      }}
+                      className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 text-left text-sm text-[var(--text-primary)] hover:border-[var(--border-strong)] focus:border-[#e10600] focus:outline-none cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="truncate font-medium">
+                          {selectedTrackGroup
+                            ? selectedTrackGroup.displayName
+                            : prettyContentName(cfg.server.track)}
+                        </span>
+                        <span className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
+                          {cfg.server.track}
+                        </span>
+                      </div>
+                      <ChevronDown className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+                    </button>
+
+                    {trackDropdownOpen && (
+                      <div
+                        className="absolute left-0 right-0 z-30 mt-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl"
+                        onMouseLeave={() => setHoverTrackId(null)}
+                      >
+                        <div className="border-b border-[var(--border-subtle)] p-2">
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
+                            <Input
+                              value={trackSearch}
+                              onChange={(e) => setTrackSearch(e.target.value)}
+                              placeholder="搜索赛道名或 ID..."
+                              className="h-8 pl-8 text-sm"
+                              autoFocus
+                            />
+                          </div>
+                        </div>
+                        <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
+                          {filteredTrackGroups.length === 0 ? (
+                            <div className="py-4 text-center text-sm text-[var(--text-muted)]">
+                              无匹配赛道
                             </div>
-                            {g.allUnready ? (
-                              <Badge variant="red" className="shrink-0">
-                                缺少数据
-                              </Badge>
-                            ) : isSelected ? (
-                              <Check className="h-4 w-4 text-[#e10600] shrink-0" />
-                            ) : null}
-                          </button>
-                        );
-                      })
+                          ) : (
+                            filteredTrackGroups.map((g) => {
+                              const isSelected = g.track === cfg.server.track;
+                              const firstReady =
+                                g.layouts.find((l) => l.ready !== false) ?? g.layouts[0];
+                              return (
+                                <button
+                                  key={g.track}
+                                  type="button"
+                                  disabled={g.allUnready}
+                                  onMouseEnter={() =>
+                                    setHoverTrackId(firstReady?.id ?? g.track)
+                                  }
+                                  onClick={() => {
+                                    setCfg((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            server: {
+                                              ...prev.server,
+                                              track: g.track,
+                                              configTrack: firstReady?.layout ?? "",
+                                            },
+                                          }
+                                        : prev
+                                    );
+                                    setHoverTrackId(null);
+                                    setTrackDropdownOpen(false);
+                                    setTrackSearch("");
+                                  }}
+                                  className={cn(
+                                    "flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-sm transition-colors",
+                                    g.allUnready
+                                      ? "bg-[var(--bg-elevated)] cursor-not-allowed text-[var(--text-muted)]"
+                                      : isSelected
+                                        ? "bg-[#e10600]/15 text-[var(--text-primary)] cursor-pointer"
+                                        : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                                  )}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-medium truncate">{g.displayName}</div>
+                                    <div className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
+                                      {g.track}
+                                      {g.layouts.length > 1
+                                        ? ` · ${g.layouts.length} 个布局`
+                                        : ""}
+                                    </div>
+                                  </div>
+                                  {g.allUnready ? (
+                                    <Badge variant="red" className="shrink-0">
+                                      缺少数据
+                                    </Badge>
+                                  ) : isSelected ? (
+                                    <Check className="h-4 w-4 text-[#e10600] shrink-0" />
+                                  ) : null}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Linked Track Layout Selector + Quick Layout Pills */}
+                  <div className="space-y-2">
+                    <label
+                      title="CONFIG_TRACK"
+                      className="block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
+                    >
+                      赛道布局
+                    </label>
+                    {onlySingleDefaultLayout ||
+                    (selectedLayouts.length === 0 && !cfg.server.configTrack) ? (
+                      <Select disabled value="">
+                        <option value="">默认</option>
+                      </Select>
+                    ) : (
+                      <Select
+                        value={cfg.server.configTrack}
+                        onChange={(e) => updateServer("configTrack", e.target.value)}
+                      >
+                        {selectedLayouts.map((l) => {
+                          const isDefault = l.layout === "";
+                          const unready = l.ready === false;
+                          const label = isDefault
+                            ? "默认"
+                            : `${getDisplayContentName(l.name, l.layout)} · ${l.layout}`;
+                          return (
+                            <option key={l.id} value={l.layout} disabled={unready}>
+                              {unready ? `${label} · 缺少数据` : label}
+                            </option>
+                          );
+                        })}
+                        {!currentConfigTrackInLayouts && (
+                          <option value={cfg.server.configTrack}>
+                            {cfg.server.configTrack ? cfg.server.configTrack : "默认"}
+                          </option>
+                        )}
+                      </Select>
+                    )}
+
+                    {selectedLayouts.length > 1 && (
+                      <div
+                        className="flex flex-wrap gap-1.5 pt-0.5"
+                        onMouseLeave={() => setHoverTrackId(null)}
+                      >
+                        {selectedLayouts.map((l) => {
+                          const isActive = l.layout === cfg.server.configTrack;
+                          const unready = l.ready === false;
+                          const pillLabel = l.layout
+                            ? prettyContentName(l.layout)
+                            : "默认";
+                          return (
+                            <button
+                              key={l.id}
+                              type="button"
+                              disabled={unready}
+                              onMouseEnter={() => setHoverTrackId(l.id)}
+                              onClick={() => updateServer("configTrack", l.layout)}
+                              className={cn(
+                                "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors",
+                                unready
+                                  ? "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] cursor-not-allowed opacity-60"
+                                  : isActive
+                                    ? "border-[#e10600] bg-[#e10600] text-white cursor-pointer"
+                                    : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                              )}
+                            >
+                              {pillLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* 2. Linked Track Layout Selector */}
-            <div>
-              <label
-                title="CONFIG_TRACK"
-                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
-              >
-                赛道布局
-              </label>
-              {onlySingleDefaultLayout || (selectedLayouts.length === 0 && !cfg.server.configTrack) ? (
-                <Select disabled value="">
-                  <option value="">默认</option>
-                </Select>
-              ) : (
-                <Select
-                  value={cfg.server.configTrack}
-                  onChange={(e) => updateServer("configTrack", e.target.value)}
-                >
-                  {selectedLayouts.map((l) => {
-                    const isDefault = l.layout === "";
-                    const unready = l.ready === false;
-                    const label = isDefault
-                      ? "默认"
-                      : `${getDisplayContentName(l.name, l.layout)} · ${l.layout}`;
-                    return (
-                      <option key={l.id} value={l.layout} disabled={unready}>
-                        {unready ? `${label} · 缺少数据` : label}
-                      </option>
-                    );
-                  })}
-                  {!currentConfigTrackInLayouts && (
-                    <option value={cfg.server.configTrack}>
-                      {cfg.server.configTrack ? cfg.server.configTrack : "默认"}
-                    </option>
-                  )}
-                </Select>
-              )}
-            </div>
+                <div>
+                  <label
+                    title="MAX_CLIENTS"
+                    className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
+                  >
+                    最大人数
+                  </label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={64}
+                    value={cfg.server.maxClients}
+                    onChange={(e) => updateServer("maxClients", Number(e.target.value))}
+                  />
+                </div>
+              </div>
 
-            <div>
-              <label
-                title="MAX_CLIENTS"
-                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
-              >
-                最大人数
-              </label>
-              <Input
-                type="number"
-                min={1}
-                max={64}
-                value={cfg.server.maxClients}
-                onChange={(e) => updateServer("maxClients", Number(e.target.value))}
-              />
+              {/* Right 16:9 Track & Layout Preview Card */}
+              <div className="lg:col-span-5 flex flex-col justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 gap-3">
+                {previewTrack ? (
+                  <>
+                    <div className="space-y-3">
+                      <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[#12141a]">
+                        {showTrackPreviewImg && (
+                          <img
+                            src={getTrackPreviewUrl(previewTrackId)}
+                            alt={formatTrackName(previewTrack.name, previewTrack.id)}
+                            onError={() => setTrackPreviewError(true)}
+                            className={cn(
+                              "h-full w-full object-cover",
+                              showTrackOutlineImg && "brightness-[0.72]"
+                            )}
+                          />
+                        )}
+                        {showTrackOutlineImg && (
+                          <img
+                            src={getTrackOutlineUrl(previewTrackId)}
+                            alt=""
+                            onError={() => setTrackOutlineError(true)}
+                            className="pointer-events-none absolute inset-0 h-full w-full object-contain p-4 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
+                          />
+                        )}
+                        {!showTrackPreviewImg &&
+                          !showTrackOutlineImg &&
+                          (showTrackMapFallback ? (
+                            <img
+                              src={`/api/tracks/${encodeURIComponent(previewTrackId)}/map.png`}
+                              alt={formatTrackName(previewTrack.name, previewTrack.id)}
+                              onError={() => setTrackMapFallbackError(true)}
+                              className="h-full w-full object-contain p-3"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#9ca3af]">
+                              <MapPin className="h-7 w-7 opacity-70" />
+                              <span className="text-xs">暂无赛道预览</span>
+                            </div>
+                          ))}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-base font-semibold text-[var(--text-primary)]">
+                            {formatTrackName(previewTrack.name, previewTrack.id)}
+                          </span>
+                          {previewTrack.ready === false ? (
+                            <Badge variant="red">缺少数据</Badge>
+                          ) : previewTrack.layout ? (
+                            <Badge variant="accent">
+                              {prettyContentName(previewTrack.layout)}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">默认布局</Badge>
+                          )}
+                        </div>
+                        <div className="tabular-telemetry text-xs text-[var(--text-muted)] break-all">
+                          {previewTrack.id}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
+                        <div className="text-xs text-[var(--text-muted)]">长度</div>
+                        <div className="tabular-telemetry text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {previewTrack.lengthM > 0
+                            ? `${(previewTrack.lengthM / 1000).toFixed(2)} km`
+                            : "—"}
+                        </div>
+                      </div>
+                      <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
+                        <div className="text-xs text-[var(--text-muted)]">维修区车位</div>
+                        <div className="tabular-telemetry text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {previewTrack.pitboxes ? String(previewTrack.pitboxes) : "—"}
+                        </div>
+                      </div>
+                      <div
+                        className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5"
+                        title={
+                          [previewTrack.country, previewTrack.city, trackRunLabel]
+                            .filter(Boolean)
+                            .join(" · ") || undefined
+                        }
+                      >
+                        <div className="text-xs text-[var(--text-muted)]">地区 / 方向</div>
+                        <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {trackRegionOrRun}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <EmptyState
+                    icon={MapPin}
+                    title="未选择赛道"
+                    description="在左侧选择或悬停赛道即可预览航拍图与赛道轮廓。"
+                  />
+                )}
+              </div>
             </div>
           </div>
 

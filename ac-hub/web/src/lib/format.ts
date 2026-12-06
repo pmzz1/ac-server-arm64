@@ -64,15 +64,15 @@ export function formatRelativeTime(unixSec: number | null | undefined): string {
 export function sessionTypeLabel(type: number): string {
   switch (type) {
     case 1:
-      return "Practice 练习赛";
+      return "Practice";
     case 2:
-      return "Qualify 排位赛";
+      return "Qualify";
     case 3:
-      return "Race 正赛";
+      return "Race";
     case 4:
-      return "Drag 直线竞速";
+      return "Drag";
     case 5:
-      return "Drift 漂移";
+      return "Drift";
     default:
       return "Session";
   }

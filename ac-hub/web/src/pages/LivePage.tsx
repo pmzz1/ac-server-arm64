@@ -16,20 +16,24 @@ import { EventFeed } from "@/components/live/EventFeed";
 interface LivePageProps {
   liveState: LiveSnapshot | null;
   wsConnected: boolean;
+  lastWsAt: number;
 }
 
-export function LivePage({ liveState, wsConnected }: LivePageProps) {
+export function LivePage({ liveState, wsConnected, lastWsAt }: LivePageProps) {
   useDocumentTitle("实时");
   const [selectedCarId, setSelectedCarId] = useState<number | null>(null);
 
-  const { data: fallbackSnapshot } = useQuery({
+  const { data: fallbackSnapshot, dataUpdatedAt: fallbackUpdatedAt } = useQuery({
     queryKey: ["live-state"],
     queryFn: api.getLiveState,
-    enabled: !liveState,
+    enabled: !wsConnected || !liveState,
     refetchInterval: wsConnected ? false : 5000,
   });
 
-  const snapshot = liveState ?? fallbackSnapshot ?? null;
+  const snapshot =
+    fallbackSnapshot && fallbackUpdatedAt > lastWsAt
+      ? fallbackSnapshot
+      : (liveState ?? fallbackSnapshot ?? null);
   const session = snapshot?.session;
   const cars = snapshot?.cars ?? [];
   const connectedCount = cars.filter((c) => c.connected).length;

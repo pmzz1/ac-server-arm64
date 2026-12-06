@@ -223,7 +223,13 @@ export function LeaderboardPage() {
                 <CardTitle>圈速排行</CardTitle>
                 <CountPill count={entries.length} />
               </div>
-              {isAdmin && <Badge variant="accent">圈速审核</Badge>}
+              {isAdmin && (
+                <Link to="/admin/settings" className="inline-flex items-center">
+                  <Badge variant="accent" className="hover:opacity-85 transition-opacity">
+                    圈速审核 →
+                  </Badge>
+                </Link>
+              )}
             </CardHeader>
 
             {isLoading ? (

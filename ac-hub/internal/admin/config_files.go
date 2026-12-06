@@ -210,43 +210,156 @@ func (m *Manager) writeServerFullConfig(full ServerFullConfig) error {
 		return fmt.Errorf("create cfg dir: %w", err)
 	}
 
-	if err := backupCfgFiles(m.cfg.ACServerDir, cfgDir); err != nil {
-		return fmt.Errorf("backup cfg files: %w", err)
+	names := []string{"server_cfg.ini", "entry_list.ini", "extra_cfg.yml"}
+	origData := make(map[string][]byte, len(names))
+	origMode := make(map[string]os.FileMode, len(names))
+	origExists := make(map[string]bool, len(names))
+	for _, name := range names {
+		livePath := filepath.Join(cfgDir, name)
+		info, statErr := os.Stat(livePath)
+		if statErr == nil {
+			data, err := os.ReadFile(livePath)
+			if err != nil {
+				return fmt.Errorf("read existing %s: %w", name, err)
+			}
+			origData[name] = data
+			origMode[name] = info.Mode().Perm()
+			origExists[name] = true
+		} else if !os.IsNotExist(statErr) {
+			return fmt.Errorf("stat existing %s: %w", name, statErr)
+		} else {
+			origMode[name] = 0o644
+		}
+	}
+
+	// Stage all three updated files into temp files inside cfgDir before touching live files or backups.
+	staged := make(map[string]string, len(names))
+	cleanupStaged := func() {
+		for _, p := range staged {
+			_ = os.Remove(p)
+		}
+	}
+	for _, name := range names {
+		tmp, err := os.CreateTemp(cfgDir, ".achub_stage_"+name+".*.tmp")
+		if err != nil {
+			cleanupStaged()
+			return fmt.Errorf("create stage file for %s: %w", name, err)
+		}
+		tmpPath := tmp.Name()
+		if origExists[name] {
+			if _, wErr := tmp.Write(origData[name]); wErr != nil {
+				_ = tmp.Close()
+				_ = os.Remove(tmpPath)
+				cleanupStaged()
+				return fmt.Errorf("seed stage file for %s: %w", name, wErr)
+			}
+		}
+		if err := tmp.Close(); err != nil {
+			_ = os.Remove(tmpPath)
+			cleanupStaged()
+			return fmt.Errorf("close stage file for %s: %w", name, err)
+		}
+		staged[name] = tmpPath
 	}
 
 	pluginAddr, pluginLocalPort := m.pluginEndpoints()
-	if err := writeServerCFGIni(filepath.Join(cfgDir, "server_cfg.ini"), full, pluginAddr, pluginLocalPort); err != nil {
+	if err := writeServerCFGIni(staged["server_cfg.ini"], full, pluginAddr, pluginLocalPort); err != nil {
+		cleanupStaged()
 		return err
 	}
-	if err := writeEntryListIni(filepath.Join(cfgDir, "entry_list.ini"), full.EntryList); err != nil {
+	if err := writeEntryListIni(staged["entry_list.ini"], full.EntryList); err != nil {
+		cleanupStaged()
 		return err
 	}
-	if err := writeExtraCfgYaml(filepath.Join(cfgDir, "extra_cfg.yml"), full.ExtraCfg); err != nil {
+	if err := writeExtraCfgYaml(staged["extra_cfg.yml"], full.ExtraCfg); err != nil {
+		cleanupStaged()
 		return err
+	}
+
+	// Restore target file permissions (CreateTemp defaults to 0600 on Linux).
+	for _, name := range names {
+		mode := origMode[name]
+		if mode == 0 {
+			mode = 0o644
+		}
+		if err := os.Chmod(staged[name], mode); err != nil {
+			cleanupStaged()
+			return fmt.Errorf("chmod stage file for %s: %w", name, err)
+		}
+	}
+
+	// Only after all three staged files succeed, snapshot the clean pre-write state to cfg.achub_prev.
+	if err := writeCfgSnapshot(m.cfg.ACServerDir, names, origData, origExists); err != nil {
+		cleanupStaged()
+		return fmt.Errorf("backup cfg files: %w", err)
+	}
+
+	// Rename-based swap with reverse rename rollback if any file fails to commit.
+	origBackupPath := make(map[string]string, len(names))
+	swapped := make([]string, 0, len(names))
+	rollback := func(cause error) error {
+		cleanupStaged()
+		var rbErrs []string
+		for i := len(swapped) - 1; i >= 0; i-- {
+			prevName := swapped[i]
+			prevDst := filepath.Join(cfgDir, prevName)
+			if bkPath, hadOrig := origBackupPath[prevName]; hadOrig {
+				if err := os.Rename(bkPath, prevDst); err != nil {
+					rbErrs = append(rbErrs, fmt.Sprintf("restore %s from %s: %v", prevName, bkPath, err))
+				}
+			} else {
+				if err := os.Remove(prevDst); err != nil && !os.IsNotExist(err) {
+					rbErrs = append(rbErrs, fmt.Sprintf("remove new %s: %v", prevName, err))
+				}
+			}
+		}
+		if len(rbErrs) > 0 {
+			return fmt.Errorf("%w (rollback errors: %s; clean backup in %s)", cause, strings.Join(rbErrs, "; "), filepath.Join(m.cfg.ACServerDir, "cfg.achub_prev"))
+		}
+		return cause
+	}
+
+	for _, name := range names {
+		dst := filepath.Join(cfgDir, name)
+		if origExists[name] {
+			bk := filepath.Join(cfgDir, fmt.Sprintf(".achub_orig_%s.%d.tmp", name, os.Getpid()))
+			if err := os.Rename(dst, bk); err != nil {
+				return rollback(fmt.Errorf("move original %s aside: %w", name, err))
+			}
+			origBackupPath[name] = bk
+		}
+		if err := os.Rename(staged[name], dst); err != nil {
+			// Restore current file's moved-aside original immediately before rolling back prior swapped files.
+			if bk, ok := origBackupPath[name]; ok {
+				_ = os.Rename(bk, dst)
+				delete(origBackupPath, name)
+			}
+			return rollback(fmt.Errorf("commit %s: %w", name, err))
+		}
+		delete(staged, name)
+		swapped = append(swapped, name)
+	}
+
+	for _, bk := range origBackupPath {
+		_ = os.Remove(bk)
 	}
 	return nil
 }
 
-func backupCfgFiles(acServerDir, cfgDir string) error {
+func writeCfgSnapshot(acServerDir string, names []string, origData map[string][]byte, origExists map[string]bool) error {
 	prevDir := filepath.Join(acServerDir, "cfg.achub_prev")
-	files := []string{"server_cfg.ini", "entry_list.ini", "extra_cfg.yml"}
-	copiedAny := false
-	for _, name := range files {
-		srcPath := filepath.Join(cfgDir, name)
-		data, err := os.ReadFile(srcPath)
-		if os.IsNotExist(err) {
+	createdDir := false
+	for _, name := range names {
+		if !origExists[name] {
 			continue
 		}
-		if err != nil {
-			return err
-		}
-		if !copiedAny {
+		if !createdDir {
 			if err := os.MkdirAll(prevDir, 0o755); err != nil {
 				return err
 			}
-			copiedAny = true
+			createdDir = true
 		}
-		if err := os.WriteFile(filepath.Join(prevDir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(prevDir, name), origData[name], 0o644); err != nil {
 			return err
 		}
 	}
@@ -832,7 +945,9 @@ func ensureSubMapping(mapping *yaml.Node, key string) *yaml.Node {
 }
 
 func (m *Manager) handleGetConfig(w http.ResponseWriter, r *http.Request) {
+	m.cfgMu.Lock()
 	full, err := m.readServerFullConfig()
+	m.cfgMu.Unlock()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -855,6 +970,9 @@ func (m *Manager) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 	if full.EntryList == nil {
 		full.EntryList = []EntryListItem{}
 	}
+
+	m.cfgMu.Lock()
+	defer m.cfgMu.Unlock()
 
 	if err := m.validateServerFullConfig(full); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

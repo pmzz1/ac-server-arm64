@@ -5,6 +5,7 @@ import type {
   ContentListResponse,
   DriverDetailResponse,
   DriverSummary,
+  LeaderboardEntry,
   LeaderboardResponse,
   LiveSnapshot,
   NotifierConfig,
@@ -144,6 +145,14 @@ export const api = {
   testNotifier: (id: string) =>
     request<{ ok: boolean }>("POST", `/api/admin/notifiers/${encodeURIComponent(id)}/test`, {}, true),
 
+  getAdminLaps: (params?: { onlyInvalidated?: boolean; track?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.onlyInvalidated) qs.set("onlyInvalidated", "1");
+    if (params?.track) qs.set("track", params.track);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const query = qs.toString();
+    return request<LeaderboardEntry[]>("GET", `/api/admin/laps${query ? `?${query}` : ""}`);
+  },
   invalidateLap: (lapId: number, invalidated: boolean) =>
     request<{ ok: boolean }>("POST", `/api/admin/laps/${lapId}/invalidate`, { invalidated }, true),
   getSettings: () => request<AdminSettings>("GET", "/api/admin/settings"),
@@ -208,4 +217,75 @@ export function getCarPreviewUrl(model: string): string {
 export function getCarBadgeUrl(model: string): string {
   if (IS_MOCK) return buildMockCarBadgeSvg(model);
   return `/api/cars/${encodeURIComponent(model)}/badge`;
+}
+
+function buildMockTrackPreviewSvg(trackId: string): string {
+  const safeLabel = trackId
+    .replace(/^ks_/, "")
+    .replace(/\|/g, " · ")
+    .replace(/_/g, " ")
+    .toUpperCase()
+    .slice(0, 32);
+  let hash = 0;
+  for (let i = 0; i < trackId.length; i++) {
+    hash = (hash * 31 + trackId.charCodeAt(i)) >>> 0;
+  }
+  const tints = ["#1d352a", "#1f2d3d", "#2b2538", "#2d2a1f", "#193036"];
+  const tint = tints[hash % tints.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+    <defs>
+      <linearGradient id="aerial" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#0d1117"/>
+        <stop offset="55%" stop-color="${tint}"/>
+        <stop offset="100%" stop-color="#090b10"/>
+      </linearGradient>
+      <radialGradient id="vignette" cx="50%" cy="48%" r="60%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.06"/>
+        <stop offset="100%" stop-color="#000000" stop-opacity="0.55"/>
+      </radialGradient>
+    </defs>
+    <rect width="640" height="360" fill="url(#aerial)"/>
+    <path d="M-20 80 Q160 35 320 90 T660 70" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2" fill="none"/>
+    <path d="M-20 185 Q180 140 350 200 T660 170" stroke="#ffffff" stroke-opacity="0.05" stroke-width="1.5" fill="none"/>
+    <path d="M-20 290 Q200 245 380 300 T660 275" stroke="#ffffff" stroke-opacity="0.05" stroke-width="1.5" fill="none"/>
+    <rect width="640" height="360" fill="url(#vignette)"/>
+    <text x="24" y="336" fill="#9ca3af" fill-opacity="0.7" font-family="monospace" font-size="13" font-weight="600">${safeLabel}</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+function buildMockTrackOutlineSvg(trackId: string): string {
+  const lower = trackId.toLowerCase();
+  let path = "M130 230 C95 215 95 140 155 110 C220 75 340 65 445 95 C525 118 545 185 495 230 C445 275 360 220 295 250 C235 278 175 250 130 230 Z";
+  let arrow = "M240 248 L266 239 L246 263 Z";
+
+  if (lower.startsWith("spa")) {
+    path = "M165 275 L235 245 C265 232 250 198 205 170 C150 136 125 90 195 62 C255 38 355 55 435 88 C515 122 520 185 455 212 C395 236 375 180 330 192 C290 202 315 268 255 288 C205 304 145 288 165 275 Z";
+    arrow = "M188 264 L214 252 L198 278 Z";
+  } else if (lower.includes("silverstone") && lower.includes("national")) {
+    path = "M145 235 L335 125 C395 92 475 120 465 185 C455 245 360 265 255 270 C175 274 115 255 145 235 Z";
+    arrow = "M215 194 L240 180 L226 206 Z";
+  } else if (lower.includes("silverstone")) {
+    path = "M150 265 L295 160 C340 128 310 75 375 62 C445 48 515 95 495 155 C478 205 425 200 435 248 C445 292 365 308 275 295 C195 284 125 282 150 265 Z";
+    arrow = "M212 220 L236 202 L224 230 Z";
+  } else if (lower.startsWith("monza")) {
+    path = "M125 250 L435 250 C495 250 520 205 495 165 C470 125 390 135 345 105 C300 75 215 70 155 110 C110 140 95 215 125 250 Z";
+    arrow = "M285 250 L262 240 L262 260 Z";
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+    <path d="${path}" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.95"/>
+    <path d="${arrow}" fill="#e10600" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function getTrackPreviewUrl(trackId: string): string {
+  if (IS_MOCK) return buildMockTrackPreviewSvg(trackId);
+  return `/api/tracks/${encodeURIComponent(trackId)}/preview`;
+}
+
+export function getTrackOutlineUrl(trackId: string): string {
+  if (IS_MOCK) return buildMockTrackOutlineSvg(trackId);
+  return `/api/tracks/${encodeURIComponent(trackId)}/outline`;
 }

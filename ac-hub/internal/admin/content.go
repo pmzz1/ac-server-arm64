@@ -53,13 +53,19 @@ type contentCar struct {
 }
 
 type contentTrack struct {
-	ID      string `json:"id"`
-	Track   string `json:"track"`
-	Layout  string `json:"layout"`
-	Name    string `json:"name"`
-	LengthM int    `json:"lengthM"`
-	HasMap  bool   `json:"hasMap"`
-	Ready   bool   `json:"ready"`
+	ID         string `json:"id"`
+	Track      string `json:"track"`
+	Layout     string `json:"layout"`
+	Name       string `json:"name"`
+	Country    string `json:"country,omitempty"`
+	City       string `json:"city,omitempty"`
+	LengthM    int    `json:"lengthM"`
+	Pitboxes   int    `json:"pitboxes,omitempty"`
+	Run        string `json:"run,omitempty"`
+	HasMap     bool   `json:"hasMap"`
+	HasPreview bool   `json:"hasPreview"`
+	HasOutline bool   `json:"hasOutline"`
+	Ready      bool   `json:"ready"`
 }
 
 type contentResponse struct {
@@ -127,8 +133,12 @@ func parseCarSpecs(raw json.RawMessage) *carSpecs {
 }
 
 type uiTrackJSON struct {
-	Name   string `json:"name"`
-	Length any    `json:"length"`
+	Name     any `json:"name"`
+	Country  any `json:"country"`
+	City     any `json:"city"`
+	Length   any `json:"length"`
+	Pitboxes any `json:"pitboxes"`
+	Run      any `json:"run"`
 }
 
 func (m *Manager) handleGetContent(w http.ResponseWriter, r *http.Request) {
@@ -275,7 +285,7 @@ func scanTracks(tracksDir string) []contentTrack {
 					// 1. Scan models_<layout>.ini in track root directory.
 					if strings.HasPrefix(name, "models_") && strings.HasSuffix(name, ".ini") && len(name) > len("models_.ini") {
 						layout := strings.TrimSuffix(strings.TrimPrefix(name, "models_"), ".ini")
-						if layout != "" {
+						if layout != "" && isSafePathSegment(layout) {
 							layoutSet[layout] = struct{}{}
 						}
 					}
@@ -313,7 +323,7 @@ func scanTracks(tracksDir string) []contentTrack {
 				mapPath = filepath.Join(trackDir, "map.png")
 			}
 			ready := fileExists(filepath.Join(trackDir, layout, "data", "surfaces.ini"))
-			result = append(result, buildTrackEntry(trackName, layout, uiPath, mapPath, ready))
+			result = append(result, buildTrackEntry(trackDir, trackName, layout, uiPath, mapPath, ready))
 		}
 
 		// Default (no-layout) entry if root models.ini or data/surfaces.ini exists,
@@ -325,7 +335,7 @@ func scanTracks(tracksDir string) []contentTrack {
 			if !fileExists(uiPath) {
 				uiPath = ""
 			}
-			result = append(result, buildTrackEntry(trackName, "", uiPath, filepath.Join(trackDir, "map.png"), hasRootSurfaces))
+			result = append(result, buildTrackEntry(trackDir, trackName, "", uiPath, filepath.Join(trackDir, "map.png"), hasRootSurfaces))
 		}
 	}
 
@@ -333,7 +343,32 @@ func scanTracks(tracksDir string) []contentTrack {
 	return result
 }
 
-func buildTrackEntry(trackName, layout, uiPath, mapPath string, ready bool) contentTrack {
+func hasTrackPreview(trackDir, layout string) bool {
+	if layout != "" {
+		for _, name := range previewFileNames {
+			if regularFileNoSymlink(trackDir, "ui", layout, name) ||
+				regularFileNoSymlink(trackDir, layout, "ui", name) {
+				return true
+			}
+		}
+	}
+	for _, name := range previewFileNames {
+		if regularFileNoSymlink(trackDir, "ui", name) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasTrackOutline(trackDir, layout string) bool {
+	if layout != "" {
+		return regularFileNoSymlink(trackDir, "ui", layout, "outline.png") ||
+			regularFileNoSymlink(trackDir, layout, "ui", "outline.png")
+	}
+	return regularFileNoSymlink(trackDir, "ui", "outline.png")
+}
+
+func buildTrackEntry(trackDir, trackName, layout, uiPath, mapPath string, ready bool) contentTrack {
 	id := trackName
 	displayName := trackName
 	if layout != "" {
@@ -341,45 +376,107 @@ func buildTrackEntry(trackName, layout, uiPath, mapPath string, ready bool) cont
 		displayName = trackName + " (" + layout + ")"
 	}
 	lengthM := 0
+	pitboxes := 0
+	country := ""
+	city := ""
+	runDir := ""
 	if uiPath != "" {
 		var meta uiTrackJSON
 		if err := readACJSON(uiPath, &meta); err == nil {
-			if strings.TrimSpace(meta.Name) != "" {
-				displayName = meta.Name
+			if n := flexJSONString(meta.Name); n != "" {
+				displayName = n
 			}
+			country = flexJSONString(meta.Country)
+			city = flexJSONString(meta.City)
+			runDir = flexJSONString(meta.Run)
 			lengthM = parseLengthMeters(meta.Length)
+			pitboxes = parsePositiveInt(meta.Pitboxes)
 		}
 	}
 	return contentTrack{
-		ID:      id,
-		Track:   trackName,
-		Layout:  layout,
-		Name:    displayName,
-		LengthM: lengthM,
-		HasMap:  fileExists(mapPath),
-		Ready:   ready,
+		ID:         id,
+		Track:      trackName,
+		Layout:     layout,
+		Name:       displayName,
+		Country:    country,
+		City:       city,
+		LengthM:    lengthM,
+		Pitboxes:   pitboxes,
+		Run:        runDir,
+		HasMap:     fileExists(mapPath),
+		HasPreview: hasTrackPreview(trackDir, layout),
+		HasOutline: hasTrackOutline(trackDir, layout),
+		Ready:      ready,
 	}
 }
 
 func parseLengthMeters(v any) int {
 	switch val := v.(type) {
 	case float64:
+		if val <= 0 {
+			return 0
+		}
 		return int(val)
 	case int:
+		if val <= 0 {
+			return 0
+		}
 		return val
 	case string:
-		var digits strings.Builder
-		for _, r := range val {
+		raw := strings.TrimSpace(val)
+		if raw == "" || strings.HasPrefix(raw, "-") {
+			return 0
+		}
+		low := strings.ToLower(raw)
+		isKm := strings.Contains(low, "km")
+		var numBuf strings.Builder
+		seenDot := false
+		for _, r := range raw {
 			if r >= '0' && r <= '9' {
-				digits.WriteRune(r)
-			} else if digits.Len() > 0 {
+				numBuf.WriteRune(r)
+			} else if r == '.' && !seenDot && numBuf.Len() > 0 {
+				seenDot = true
+				numBuf.WriteRune(r)
+			} else if numBuf.Len() > 0 {
 				break
 			}
 		}
-		if digits.Len() > 0 {
-			n, _ := strconv.Atoi(digits.String())
-			return n
+		if numBuf.Len() > 0 {
+			f, err := strconv.ParseFloat(numBuf.String(), 64)
+			if err != nil || f <= 0 {
+				return 0
+			}
+			if isKm {
+				return int(f*1000 + 0.5)
+			}
+			return int(f + 0.5)
 		}
+	}
+	return 0
+}
+
+func parsePositiveInt(v any) int {
+	switch val := v.(type) {
+	case float64:
+		if val <= 0 {
+			return 0
+		}
+		return int(val)
+	case int:
+		if val <= 0 {
+			return 0
+		}
+		return val
+	case string:
+		raw := strings.TrimSpace(val)
+		if raw == "" || strings.HasPrefix(raw, "-") {
+			return 0
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			return 0
+		}
+		return n
 	}
 	return 0
 }
@@ -410,6 +507,9 @@ func readACJSON(p string, dst any) error {
 }
 
 type uploadSession struct {
+	mu            sync.Mutex
+	activeWriters int
+	finalizing    bool
 	id            string
 	filename      string
 	kind          string
@@ -497,15 +597,32 @@ func (m *Manager) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 
 	m.uploads.mu.Lock()
 	sess, ok := m.uploads.uploads[uploadID]
+	if ok {
+		sess.mu.Lock()
+		if sess.finalizing {
+			sess.mu.Unlock()
+			m.uploads.mu.Unlock()
+			writeError(w, http.StatusConflict, "upload session is already finalizing")
+			return
+		}
+		sess.activeWriters++
+		sess.mu.Unlock()
+	}
 	m.uploads.mu.Unlock()
 	if !ok {
 		writeError(w, http.StatusNotFound, "upload session not found")
 		return
 	}
+	defer func() {
+		sess.mu.Lock()
+		sess.activeWriters--
+		sess.mu.Unlock()
+	}()
 
 	var src io.Reader
 	ct := r.Header.Get("Content-Type")
 	if strings.HasPrefix(ct, "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, maxChunkSize+(2<<20))
 		if err := r.ParseMultipartForm(maxChunkSize + (1 << 20)); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid multipart chunk")
 			return
@@ -521,8 +638,8 @@ func (m *Manager) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		src = r.Body
 	}
 
-	chunkPath := filepath.Join(sess.dir, fmt.Sprintf("chunk_%06d", index))
-	out, err := os.Create(chunkPath)
+	tmpPath := filepath.Join(sess.dir, fmt.Sprintf("chunk_%06d_%s.tmp", index, uuid.NewString()))
+	out, err := os.Create(tmpPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to store chunk")
 		return
@@ -531,24 +648,37 @@ func (m *Manager) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	n, copyErr := io.Copy(out, io.LimitReader(src, maxChunkSize+1))
 	closeErr := out.Close()
 	if copyErr != nil || closeErr != nil {
-		_ = os.Remove(chunkPath)
+		_ = os.Remove(tmpPath)
 		writeError(w, http.StatusInternalServerError, "failed to write chunk")
 		return
 	}
 	if n > maxChunkSize {
-		_ = os.Remove(chunkPath)
+		_ = os.Remove(tmpPath)
 		writeError(w, http.StatusRequestEntityTooLarge, "chunk exceeds 32MB limit")
 		return
 	}
 
-	m.uploads.mu.Lock()
+	chunkPath := filepath.Join(sess.dir, fmt.Sprintf("chunk_%06d", index))
+	sess.mu.Lock()
+	if sess.finalizing {
+		sess.mu.Unlock()
+		_ = os.Remove(tmpPath)
+		writeError(w, http.StatusConflict, "upload session is already finalizing")
+		return
+	}
+	if err := os.Rename(tmpPath, chunkPath); err != nil {
+		sess.mu.Unlock()
+		_ = os.Remove(tmpPath)
+		writeError(w, http.StatusInternalServerError, "failed to publish chunk")
+		return
+	}
 	if prev, existed := sess.chunks[index]; existed {
 		sess.receivedBytes -= prev
 	}
 	sess.chunks[index] = n
 	sess.receivedBytes += n
 	total := sess.receivedBytes
-	m.uploads.mu.Unlock()
+	sess.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]int64{
 		"receivedBytes": total,
@@ -568,21 +698,24 @@ func (m *Manager) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 
 	m.uploads.mu.Lock()
 	sess, ok := m.uploads.uploads[req.UploadID]
-	if ok {
-		delete(m.uploads.uploads, req.UploadID)
-	}
-	m.uploads.mu.Unlock()
 	if !ok {
+		m.uploads.mu.Unlock()
 		writeError(w, http.StatusNotFound, "upload session not found")
 		return
 	}
-	defer os.RemoveAll(sess.dir)
-
+	sess.mu.Lock()
+	if sess.finalizing || sess.activeWriters > 0 {
+		sess.mu.Unlock()
+		m.uploads.mu.Unlock()
+		writeError(w, http.StatusConflict, "chunks are still uploading")
+		return
+	}
 	if len(sess.chunks) == 0 {
+		sess.mu.Unlock()
+		m.uploads.mu.Unlock()
 		writeError(w, http.StatusBadRequest, "no chunks uploaded")
 		return
 	}
-
 	indices := make([]int, 0, len(sess.chunks))
 	for idx := range sess.chunks {
 		indices = append(indices, idx)
@@ -590,10 +723,26 @@ func (m *Manager) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	sort.Ints(indices)
 	for i, idx := range indices {
 		if idx != i {
+			sess.mu.Unlock()
+			m.uploads.mu.Unlock()
 			writeError(w, http.StatusBadRequest, fmt.Sprintf("missing chunk index %d", i))
 			return
 		}
 	}
+	if sess.expectedSize > 0 && sess.receivedBytes != sess.expectedSize {
+		got := sess.receivedBytes
+		want := sess.expectedSize
+		sess.mu.Unlock()
+		m.uploads.mu.Unlock()
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("uploaded size mismatch: got %d, expected %d", got, want))
+		return
+	}
+	sess.finalizing = true
+	delete(m.uploads.uploads, req.UploadID)
+	sess.mu.Unlock()
+	m.uploads.mu.Unlock()
+
+	defer os.RemoveAll(sess.dir)
 
 	archivePath := filepath.Join(sess.dir, "archive.zip")
 	if err := mergeChunks(sess.dir, indices, archivePath); err != nil {

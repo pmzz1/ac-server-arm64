@@ -1,6 +1,7 @@
 import type {
   AdminSettings,
   ContentListResponse,
+  LeaderboardEntry,
   LeaderboardResponse,
   NotifierConfig,
   PresetSummary,
@@ -36,6 +37,17 @@ let mockContent: ContentListResponse = structuredClone(MOCK_CONTENT);
 let mockNotifiers: NotifierConfig[] = structuredClone(MOCK_NOTIFIERS);
 let mockSettings: AdminSettings = structuredClone(MOCK_SETTINGS);
 let mockLeaderboard = structuredClone(MOCK_LEADERBOARD_ENTRIES);
+let mockInvalidatedAdminLap: LeaderboardEntry = {
+  ...MOCK_LEADERBOARD_ENTRIES[0],
+  rank: 8,
+  lapId: 1099,
+  driverName: "Alex_Nords",
+  driverGuid: "90000008000000006",
+  lapMs: 107410,
+  cuts: 2,
+  valid: false,
+  invalidatedByAdmin: true,
+};
 let mockStatus: ServerStatus = structuredClone(MOCK_SERVER_STATUS);
 const uploadSessions = new Map<string, { filename: string; received: number; size: number }>();
 
@@ -288,12 +300,28 @@ export async function handleMockRequest<T>(method: string, path: string, body?: 
     mockNotifiers = mockNotifiers.filter((n) => n.id !== id);
     return { ok: true } as T;
   }
+  if (pathname === "/api/admin/laps" && method === "GET") {
+    const onlyInvalidated =
+      url.searchParams.get("onlyInvalidated") === "1" ||
+      url.searchParams.get("onlyInvalidated") === "true";
+    const track = url.searchParams.get("track") || "";
+    const limit = Number(url.searchParams.get("limit")) || 100;
+    const allLaps = [...mockLeaderboard, mockInvalidatedAdminLap].filter((e) => {
+      if (onlyInvalidated && !e.invalidatedByAdmin) return false;
+      if (track && e.trackId !== track) return false;
+      return true;
+    });
+    return allLaps.slice(0, limit) as T;
+  }
   if (pathname.startsWith("/api/admin/laps/") && pathname.endsWith("/invalidate") && method === "POST") {
     const lapId = Number(pathname.split("/")[4]);
     const p = body as { invalidated: boolean };
     mockLeaderboard = mockLeaderboard.map((l) =>
       l.lapId === lapId ? { ...l, invalidatedByAdmin: p.invalidated } : l
     );
+    if (mockInvalidatedAdminLap.lapId === lapId) {
+      mockInvalidatedAdminLap = { ...mockInvalidatedAdminLap, invalidatedByAdmin: p.invalidated };
+    }
     return { ok: true } as T;
   }
   if (pathname === "/api/admin/settings" && method === "GET") {

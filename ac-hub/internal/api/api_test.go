@@ -315,3 +315,89 @@ func TestCarPreviewAndBadgeEndpoints(t *testing.T) {
 		t.Fatalf("expected 200 for If-Modified-Since-only fallback request, got code=%d", recDateOnly.Code)
 	}
 }
+
+func TestTrackPreviewAndOutlineEndpoints(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	acDir := t.TempDir()
+	jpgBytes := []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'T', 'R', 'K', 'P', 0x00, 0xff, 0xd9}
+	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
+
+	// Single-layout track: spa/ui/preview.jpg + outline.png
+	spaUI := filepath.Join(acDir, "content", "tracks", "spa", "ui")
+	if err := os.MkdirAll(spaUI, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(spaUI, "preview.jpg"), jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(spaUI, "outline.png"), pngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Multi-layout track: ks_silverstone/ui/national/preview.jpg + outline.png, root preview only
+	silvNat := filepath.Join(acDir, "content", "tracks", "ks_silverstone", "ui", "national")
+	if err := os.MkdirAll(silvNat, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(silvNat, "preview.jpg"), jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(silvNat, "outline.png"), pngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(acDir, "content", "tracks", "ks_silverstone", "ui", "preview.jpg"), jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(acDir, "content", "tracks", "ks_silverstone", "ui", "outline.png"), pngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.Default()
+	cfg.ACServerDir = acDir
+	hub := live.NewHub(cfg, st, nil, nil, nil)
+	srv := NewServer(cfg, st, hub, nil)
+	router := srv.NewRouter(nil)
+
+	// 1. Single-layout preview + outline
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/tracks/spa/preview", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/jpeg" || rec.Header().Get("ETag") == "" {
+		t.Fatalf("expected 200 image/jpeg with ETag for spa preview, got %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	recOut := httptest.NewRecorder()
+	router.ServeHTTP(recOut, httptest.NewRequest(http.MethodGet, "/api/tracks/spa/outline", nil))
+	if recOut.Code != http.StatusOK || recOut.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("expected 200 image/png for spa outline, got %d %s", recOut.Code, recOut.Header().Get("Content-Type"))
+	}
+
+	// 2. Multi-layout preview & outline (encoded pipe)
+	recNat := httptest.NewRecorder()
+	router.ServeHTTP(recNat, httptest.NewRequest(http.MethodGet, "/api/tracks/ks_silverstone%7Cnational/outline", nil))
+	if recNat.Code != http.StatusOK || recNat.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("expected 200 image/png for ks_silverstone|national outline, got %d", recNat.Code)
+	}
+
+	// 3. Layout without its own outline must NOT fallback to root outline, while preview MAY fallback to root preview
+	recNoOut := httptest.NewRecorder()
+	router.ServeHTTP(recNoOut, httptest.NewRequest(http.MethodGet, "/api/tracks/ks_silverstone%7Cgp/outline", nil))
+	if recNoOut.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for layout without own outline, got %d", recNoOut.Code)
+	}
+	recRootPrev := httptest.NewRecorder()
+	router.ServeHTTP(recRootPrev, httptest.NewRequest(http.MethodGet, "/api/tracks/ks_silverstone%7Cgp/preview", nil))
+	if recRootPrev.Code != http.StatusOK {
+		t.Fatalf("expected 200 root preview fallback for ks_silverstone|gp, got %d", recRootPrev.Code)
+	}
+
+	// 4. Traversal rejected
+	recBad := httptest.NewRecorder()
+	router.ServeHTTP(recBad, httptest.NewRequest(http.MethodGet, "/api/tracks/..%2Fetc/preview", nil))
+	if recBad.Code != http.StatusBadRequest && recBad.Code != http.StatusNotFound {
+		t.Fatalf("expected 400/404 for track traversal, got %d", recBad.Code)
+	}
+}
