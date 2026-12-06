@@ -1,0 +1,95 @@
+[STRACKER_CONFIG]
+ac_server_address = 127.0.0.1
+ac_server_cfg_ini = /ac-server/cfg/server_cfg.ini
+ac_server_working_dir = 
+append_log_file = False
+guids_based_on_driver_names = False
+keep_alive_ptracker_conns = True
+listening_port = 50042
+log_file = /data/stracker.log
+log_level = info
+log_timestamps = True
+lower_priority = True
+perform_checksum_comparisons = False
+ptracker_connection_mode = any
+server_name = AC-ARM64-Server
+tee_to_stdout = True
+
+
+[SWEAR_FILTER]
+action = none
+ban_duration = 30
+num_warnings = 3
+swear_file = bad_words.txt
+warning = Please be polite and do not swear in the chat. You will be %(swear_action)s from the server after receiving %(num_warnings_left)d more warnings.
+
+
+[SESSION_MANAGEMENT]
+race_over_strategy = none
+wait_secs_before_skip = 15
+
+
+[MESSAGES]
+best_lap_time_broadcast_threshold = 105.0
+car_to_car_collision_msg = True
+message_types_to_send_over_chat = best_lap+welcome+race_finished
+
+
+[DATABASE]
+database_file = /data/stracker.db3
+database_type = sqlite3
+perform_backups = True
+postgres_db = stracker
+postgres_host = localhost
+postgres_pwd = password
+postgres_user = myuser
+
+
+[DB_COMPRESSION]
+interval = 60
+mode = none
+needs_empty_server = 1
+
+
+[HTTP_CONFIG]
+admin_password = CHANGE_ME_STRACKER_ADMIN_PASSWORD
+admin_username = admin
+auth_ban_anonymized_players = False
+auth_log_file = 
+banner = 
+enable_svg_generation = True
+enabled = True
+inverse_navbar = False
+items_per_page = 15
+lap_times_add_columns = valid+aids+laps+date
+listen_addr = 0.0.0.0
+listen_port = 23232
+log_requests = False
+max_streaming_clients = 10
+ssl = False
+ssl_certificate = 
+ssl_private_key = 
+temperature_unit = degc
+velocity_unit = kmh
+
+
+[WELCOME_MSG]
+line1 = Welcome to AC Server (Stracker Active)
+line2 = Check lap times at https://laptime.example.com
+line3 = 
+line4 = Your activities on this server are tracked. By driving on this server you give consent to store and process
+line5 = information like your driver name, steam GUID, chat messages and session statistics. You can anonymize this
+line6 = data by typing the chat message "/st anonymize on". You might not be able to join the server again afterwards.
+
+
+[ACPLUGIN]
+proxyPluginLocalPort = -1
+proxyPluginPort = -1
+rcvPort = 12000
+sendPort = 11000
+
+
+[LAP_VALID_CHECKS]
+invalidateOnCarCollisions = True
+invalidateOnEnvCollisions = True
+ptrackerAllowedTyresOut = -1

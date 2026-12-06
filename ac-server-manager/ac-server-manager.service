@@ -1,0 +1,16 @@
+[Unit]
+Description=Assetto Server Manager (ARM64)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/ac-server-manager
+ExecStart=/opt/ac-server-manager/server-manager
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+# Runtime secrets & live configs
+ac-server/cfg/server_cfg.ini
+ac-server/cfg/entry_list.ini
+ac-server-manager/config.yml
+ac-stracker/data/
+
+# Large binaries & game assets
+ac-server/AssettoServer
+ac-server/steamclient.so
+ac-server/libsteam_api.so
+ac-server/libcsp_xxhash3.so
+ac-server/content/
+ac-server/system/
+ac-server/plugins/
+ac-server/logs/
+ac-server/results/
+ac-server/crash/
+ac-server/search-index/
+ac-server/setups/
+ac-server/manager/
+ac-server/wwwroot/
+ac-server-manager/server-manager
+ac-server-manager/server_manager.db
+ac-server-manager/server-manager.log
+ac-server-manager/assetto/
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+*.db
+*.db3
+*.bak
+*.log
+.DS_Store
+Thumbs.db

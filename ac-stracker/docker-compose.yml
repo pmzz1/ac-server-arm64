@@ -1,0 +1,12 @@
+services:
+  ac-stracker:
+    build: .
+    container_name: ac_stracker
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - /opt/ac-stracker/app:/app
+      - /opt/ac-stracker/data:/data
+      - /opt/ac-server:/ac-server:ro

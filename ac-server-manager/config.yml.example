@@ -1,0 +1,51 @@
+steam:
+  username: ""
+  password: ""
+  install_path: /opt/ac-server
+  executable_path: AssettoServer
+  force_update: false
+
+http:
+  hostname: 0.0.0.0:8772
+  # Generate via: openssl rand -hex 24
+  session_key: CHANGE_ME_RANDOM_48_HEX_SESSION_KEY
+  server_manager_base_URL: https://ac.example.com
+  session_store_type: cookie
+  session_store_path: ""
+  tls:
+    enabled: false
+    cert_path: ""
+    key_path: ""
+
+monitoring:
+  enabled: false
+
+store:
+  type: boltdb
+  path: server_manager.db
+  shared_data_path:
+  scheduled_event_check_loop: 0s
+
+accounts:
+  # Temporarily set to reset admin password, then clear after first login
+  admin_password_override:
+
+live_map:
+  refresh_interval_ms: 500
+
+server:
+  audit_logging: true
+  performance_mode: false
+  dont_open_browser: true
+  scan_content_folder_for_changes: false
+  use_car_name_cache: true
+  persist_mid_session_results: false
+  plugins:
+
+championships:
+  recaptcha:
+    site_key:
+    secret_key:
+
+lua:
+  enabled: false
