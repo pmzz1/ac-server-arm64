@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CloudSun, Flag, Thermometer, Timer, Users } from "lucide-react";
 import { api } from "@/api/client";
 import type { LiveSnapshot } from "@/api/types";
+import { formatTrackName } from "@/lib/contentFormat";
 import { formatDurationSec, sessionTypeLabel } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Badge } from "@/components/ui/Badge";
@@ -70,7 +71,7 @@ export function LivePage({ liveState, wsConnected }: LivePageProps) {
                 {session?.serverName || "AC Hub"}
               </h1>
               <p className="text-sm text-zinc-300 truncate leading-relaxed">
-                {session?.trackName || session?.trackId || "—"}
+                {formatTrackName(session?.trackName, session?.trackId || "")}
               </p>
             </div>
 

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Compass, Crosshair } from "lucide-react";
 import { api } from "@/api/client";
 import type { LiveCar, TrackMapData } from "@/api/types";
-import { getDisplayContentName } from "@/lib/contentFormat";
+import { formatTrackName } from "@/lib/contentFormat";
 import { formatGear, formatLapMs } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -376,9 +376,7 @@ export function TrackMapCanvas({
     onSelectCar(closestId === selectedCarId ? null : closestId);
   };
 
-  const displayTrackName = trackId
-    ? getDisplayContentName(trackName, trackId)
-    : "—";
+  const displayTrackName = formatTrackName(trackName, trackId);
 
   return (
     <Card className="overflow-hidden flex flex-col">

@@ -17,6 +17,20 @@ export function getDisplayContentName(rawName: string | undefined, rawId: string
   return prettyContentName(rawId);
 }
 
+export function formatTrackName(rawName: string | undefined, trackId: string): string {
+  const name = rawName?.trim() ?? "";
+  if (name && name !== trackId && !name.includes("|")) return name;
+  const src = name.includes("|") ? name : trackId;
+  if (!src) return "—";
+  const [base, layout] = src.split("|");
+  const b = prettyContentName(base);
+  return layout && layout.trim() ? `${b} · ${prettyContentName(layout)}` : b;
+}
+
+export function formatCarName(rawName: string | undefined, carModel: string): string {
+  return getDisplayContentName(rawName, carModel);
+}
+
 export function generateEntryList(cars: string[], maxClients: number): ServerEntrySlot[] {
   const validCars = cars.map((c) => c.trim()).filter(Boolean);
   if (validCars.length === 0) return [];

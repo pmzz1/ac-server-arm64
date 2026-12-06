@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, CheckCircle2, Plus, Save, ShieldAlert, Sliders, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import type { AdminSettings } from "@/api/types";
+import { formatCarName, formatTrackName } from "@/lib/contentFormat";
 import { formatLapMs } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -251,7 +252,7 @@ export function SettingsTab() {
                   <TableCell className="tabular-telemetry text-zinc-400">#{entry.lapId}</TableCell>
                   <TableCell className="font-medium text-zinc-100">{entry.driverName}</TableCell>
                   <TableCell className="text-sm text-zinc-300">
-                    {entry.trackId} · {entry.carName || entry.carModel}
+                    {formatTrackName(undefined, entry.trackId)} · {formatCarName(entry.carName, entry.carModel)}
                   </TableCell>
                   <TableCell className="text-right tabular-telemetry font-semibold text-white">
                     {formatLapMs(entry.lapMs)}

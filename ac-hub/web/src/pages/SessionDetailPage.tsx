@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Calendar, Flag, Layers } from "lucide-react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/cn";
+import { formatTrackName } from "@/lib/contentFormat";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import {
   formatGapMs,
@@ -71,7 +72,7 @@ export function SessionDetailPage() {
               </span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-white">
-              {session.name} · {session.trackName || session.trackId}
+              {session.name} · {formatTrackName(session.trackName, session.trackId)}
             </h1>
           </div>
 

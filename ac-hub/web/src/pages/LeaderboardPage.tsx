@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Award, Ban, CheckCircle2, Crown, Trophy } from "lucide-react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/cn";
+import { formatCarName, formatTrackName } from "@/lib/contentFormat";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import {
   formatGapMs,
@@ -115,7 +116,7 @@ export function LeaderboardPage() {
                   <option value="">全部赛道</option>
                   {tracks.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name} ({t.lapCount} 圈)
+                      {formatTrackName(t.name, t.id)} ({t.lapCount} 圈)
                     </option>
                   ))}
                 </Select>
@@ -166,8 +167,8 @@ export function LeaderboardPage() {
                   <Badge variant="purple">Theoretical Best</Badge>
                   {board?.trackId && (
                     <span className="text-xs text-zinc-300">
-                      {board.trackId}
-                      {board.carModel ? ` · ${board.carModel}` : ""}
+                      {formatTrackName(undefined, board.trackId)}
+                      {board.carModel ? ` · ${formatCarName(undefined, board.carModel)}` : ""}
                     </span>
                   )}
                 </div>
@@ -407,7 +408,7 @@ export function LeaderboardPage() {
                     }}
                   >
                     <TableCell className="font-medium text-zinc-100">
-                      {rec.trackName || rec.trackId}
+                      {formatTrackName(rec.trackName, rec.trackId)}
                     </TableCell>
                     <TableCell className="text-zinc-300">{rec.carName || rec.carModel}</TableCell>
                     <TableCell>

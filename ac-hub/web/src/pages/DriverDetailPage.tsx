@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Calendar, CheckCircle2, History, TrendingUp, Trophy, UserX } from "lucide-react";
 import { api } from "@/api/client";
+import { formatCarName, formatTrackName } from "@/lib/contentFormat";
 import {
   formatLapMs,
   formatRelativeTime,
@@ -151,7 +152,7 @@ export function DriverDetailPage() {
               <Select value={activeCombo} onChange={(e) => setSelectedCombo(e.target.value)}>
                 {combos.map((c) => (
                   <option key={c.key} value={c.key}>
-                    {c.trackId} · {c.carModel}
+                    {formatTrackName(undefined, c.trackId)} · {formatCarName(undefined, c.carModel)}
                   </option>
                 ))}
               </Select>
@@ -192,8 +193,12 @@ export function DriverDetailPage() {
               <TableBody>
                 {pbs.map((pb) => (
                   <TableRow key={`${pb.trackId}-${pb.carModel}-${pb.lapId}`}>
-                    <TableCell className="font-medium text-zinc-100">{pb.trackId}</TableCell>
-                    <TableCell className="text-sm text-zinc-300">{pb.carName || pb.carModel}</TableCell>
+                    <TableCell className="font-medium text-zinc-100">
+                      {formatTrackName(undefined, pb.trackId)}
+                    </TableCell>
+                    <TableCell className="text-sm text-zinc-300">
+                      {formatCarName(pb.carName, pb.carModel)}
+                    </TableCell>
                     <TableCell className="text-right tabular-telemetry font-bold text-[#22c55e]">
                       {formatLapMs(pb.lapMs)}
                     </TableCell>
@@ -233,7 +238,7 @@ export function DriverDetailPage() {
                     <div className="flex items-center gap-1.5">
                       <Badge variant="outline">{sessionTypeShort(s.type)}</Badge>
                       <span className="font-semibold text-zinc-100 truncate">
-                        {s.trackName || s.trackId}
+                        {formatTrackName(s.trackName, s.trackId)}
                       </span>
                     </div>
                     <div className="mt-1 text-xs text-zinc-400">
@@ -278,8 +283,12 @@ export function DriverDetailPage() {
             <TableBody>
               {recentLaps.map((lap) => (
                 <TableRow key={lap.lapId}>
-                  <TableCell className="text-zinc-100">{lap.trackId}</TableCell>
-                  <TableCell className="text-sm text-zinc-300">{lap.carName || lap.carModel}</TableCell>
+                  <TableCell className="text-zinc-100">
+                    {formatTrackName(undefined, lap.trackId)}
+                  </TableCell>
+                  <TableCell className="text-sm text-zinc-300">
+                    {formatCarName(lap.carName, lap.carModel)}
+                  </TableCell>
                   <TableCell className="text-right tabular-telemetry font-semibold text-white">
                     {formatLapMs(lap.lapMs)}
                   </TableCell>
