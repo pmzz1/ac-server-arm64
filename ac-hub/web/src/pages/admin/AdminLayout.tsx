@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/cn";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { LoginView } from "@/pages/admin/LoginView";
@@ -33,6 +34,7 @@ const ADMIN_TABS = [
 ];
 
 export function AdminLayout() {
+  useDocumentTitle("管理面板");
   const queryClient = useQueryClient();
 
   const {

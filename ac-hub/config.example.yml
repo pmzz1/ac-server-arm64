@@ -20,6 +20,8 @@ server:
 
 public:
   server_name: My Assetto Corsa Server
+  # 浏览器标签页站点名（页面标题显示为「页面名 · site_title」）
+  site_title: AC Hub
   # 一键进服跳转链接，例如 https://race.example.com 或 Content Manager 邀请链接
   join_url: https://race.example.com
 

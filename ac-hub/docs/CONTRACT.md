@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS settings (
   ```json
   {
     "serverName": "string",
+    "siteTitle": "AC Hub",
     "trackId": "spa",
     "trackName": "Spa-Francorchamps",
     "sessionType": 1,

@@ -112,6 +112,7 @@ const nowSec = Math.floor(Date.now() / 1000);
 
 export const MOCK_SERVER_INFO: ServerInfo = {
   serverName: "AC Hub Asia · Spa GT3 & F1 练习赛 [Demo]",
+  siteTitle: "AC Hub Demo",
   trackId: "spa",
   trackName: "Circuit de Spa-Francorchamps",
   sessionType: 1,

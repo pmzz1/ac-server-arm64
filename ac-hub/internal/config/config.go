@@ -20,6 +20,7 @@ type ServerConfig struct {
 
 type PublicConfig struct {
 	ServerName string `yaml:"server_name"`
+	SiteTitle  string `yaml:"site_title"`
 	JoinURL    string `yaml:"join_url"`
 }
 
@@ -50,6 +51,7 @@ func Default() *Config {
 		},
 		Public: PublicConfig{
 			ServerName: "AC Hub Server",
+			SiteTitle:  "AC Hub",
 			JoinURL:    "",
 		},
 		RealtimeIntervalMs: 100,

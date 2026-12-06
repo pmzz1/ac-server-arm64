@@ -5,6 +5,7 @@ import { CloudSun, Flag, Thermometer, Timer, Users } from "lucide-react";
 import { api } from "@/api/client";
 import type { LiveSnapshot } from "@/api/types";
 import { formatDurationSec, sessionTypeLabel } from "@/lib/format";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardContent } from "@/components/ui/Card";
 import { TrackMapCanvas } from "@/components/live/TrackMapCanvas";
@@ -17,6 +18,7 @@ interface LivePageProps {
 }
 
 export function LivePage({ liveState, wsConnected }: LivePageProps) {
+  useDocumentTitle("实时遥测");
   const [selectedCarId, setSelectedCarId] = useState<number | null>(null);
 
   const { data: fallbackSnapshot } = useQuery({

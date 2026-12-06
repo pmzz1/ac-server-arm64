@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, Users } from "lucide-react";
 import { api } from "@/api/client";
 import { formatRelativeTime } from "@/lib/format";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input } from "@/components/ui/FormControls";
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/DataDisplay";
 
 export function DriversPage() {
+  useDocumentTitle("车手档案");
   const [search, setSearch] = useState("");
   const { data: drivers = [], isLoading } = useQuery({
     queryKey: ["drivers"],

@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/DataDisplay";
 import { DriverProgressionChart } from "@/components/drivers/DriverProgressionChart";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 export function DriverDetailPage() {
   const { guid = "" } = useParams();
@@ -32,6 +33,8 @@ export function DriverDetailPage() {
     queryFn: () => api.getDriverDetail(decodedGuid),
     enabled: Boolean(decodedGuid),
   });
+
+  useDocumentTitle(data?.driver?.name || "车手档案");
 
   const { data: sessions = [] } = useQuery({
     queryKey: ["sessions", 15],

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Award, Ban, CheckCircle2, Crown, Trophy } from "lucide-react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/cn";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import {
   formatGapMs,
   formatLapMs,
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/DataDisplay";
 
 export function LeaderboardPage() {
+  useDocumentTitle("圈速榜");
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"board" | "records">("board");
   const [track, setTrack] = useState("");

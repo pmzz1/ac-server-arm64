@@ -112,6 +112,7 @@ type LiveSnapshot struct {
 
 type ServerInfo struct {
 	ServerName       string `json:"serverName"`
+	SiteTitle        string `json:"siteTitle"`
 	TrackID          string `json:"trackId"`
 	TrackName        string `json:"trackName"`
 	SessionType      int    `json:"sessionType"`
@@ -320,8 +321,13 @@ func (h *Hub) ServerInfo() ServerInfo {
 	if serverName == "" {
 		serverName = h.cfg.Public.ServerName
 	}
+	siteTitle := strings.TrimSpace(h.cfg.Public.SiteTitle)
+	if siteTitle == "" {
+		siteTitle = "AC Hub"
+	}
 	return ServerInfo{
 		ServerName:       serverName,
+		SiteTitle:        siteTitle,
 		TrackID:          h.session.TrackID,
 		TrackName:        h.session.TrackName,
 		SessionType:      h.session.Type,

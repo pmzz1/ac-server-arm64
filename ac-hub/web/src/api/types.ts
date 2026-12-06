@@ -6,6 +6,7 @@ export interface Vec3 {
 
 export interface ServerInfo {
   serverName: string;
+  siteTitle: string;
   trackId: string;
   trackName: string;
   sessionType: number;

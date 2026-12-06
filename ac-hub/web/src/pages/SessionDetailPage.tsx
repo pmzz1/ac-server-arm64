@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Calendar, Flag, Layers } from "lucide-react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/cn";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import {
   formatGapMs,
   formatLapMs,
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/DataDisplay";
 
 export function SessionDetailPage() {
+  useDocumentTitle("会话详情");
   const { id = "" } = useParams();
   const decodedId = decodeURIComponent(id);
 
