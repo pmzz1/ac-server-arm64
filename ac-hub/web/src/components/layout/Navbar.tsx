@@ -7,10 +7,10 @@ import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 
 const NAV_ITEMS = [
-  { to: "/", label: "实时遥测", icon: Activity, end: true },
-  { to: "/leaderboard", label: "圈速榜", icon: Award, end: false },
-  { to: "/drivers", label: "车手档案", icon: Users, end: false },
-  { to: "/admin", label: "管理面板", icon: ShieldCheck, end: false },
+  { to: "/", label: "Live", icon: Activity, end: true },
+  { to: "/leaderboard", label: "Leaderboard", icon: Award, end: false },
+  { to: "/drivers", label: "Drivers", icon: Users, end: false },
+  { to: "/admin", label: "Admin", icon: ShieldCheck, end: false },
 ];
 
 export function Navbar({ wsConnected }: { wsConnected: boolean }) {
@@ -37,7 +37,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
               <span className="text-sm sm:text-base font-bold tracking-tight text-white">AC HUB</span>
               <span
                 title={wsConnected ? "实时 WS 已连接" : udpOk ? "UDP 在线" : "等待连接"}
-                className="flex items-center gap-1.5 rounded-full border border-[#26262b] bg-[#131316] px-2 py-0.5 text-[10px] font-medium text-zinc-300"
+                className="flex items-center gap-1.5 rounded-full border border-[#26262b] bg-[#131316] px-2 py-0.5 text-xs font-medium text-zinc-300"
               >
                 <span
                   className={cn(
@@ -72,7 +72,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                     )
                   }
                 >
-                  <Icon className="h-4 w-4 text-[#e10600]" />
+                  <Icon className="size-4 text-[#e10600]" />
                   {item.label}
                 </NavLink>
               );
@@ -82,8 +82,8 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
 
         <div className="flex items-center gap-2">
           {serverInfo && (
-            <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-zinc-400 mr-1">
-              <span className="tabular-telemetry text-zinc-200 font-medium">
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-zinc-300 mr-1">
+              <span className="tabular-telemetry text-zinc-100 font-medium">
                 {serverInfo.connectedDrivers}/{serverInfo.maxClients}
               </span>
               <span>在线</span>
@@ -97,7 +97,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
               rel="noreferrer"
               className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md bg-[#e10600] px-3 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-[#e10600]/30 transition-colors hover:bg-[#ff1e17]"
             >
-              <span>加入服务器</span>
+              <span>Join Server</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           ) : (
@@ -105,9 +105,9 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
               type="button"
               disabled
               title="服务器未配置 joinUrl"
-              className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md border border-[#26262b] bg-[#131316] px-3 text-xs sm:text-sm font-medium text-zinc-500 cursor-not-allowed"
+              className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md border border-[#26262b] bg-[#131316] px-3 text-xs sm:text-sm font-medium text-zinc-400 cursor-not-allowed"
             >
-              <span>加入服务器</span>
+              <span>Join Server</span>
             </button>
           )}
 
@@ -142,15 +142,15 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                   )
                 }
               >
-                <Icon className="h-4 w-4 text-[#e10600]" />
+                <Icon className="size-4 text-[#e10600]" />
                 {item.label}
               </NavLink>
             );
           })}
           {serverInfo && (
-            <div className="mt-2 flex items-center justify-between rounded-md border border-[#26262b] bg-[#131316] px-3 py-2 text-xs text-zinc-400">
+            <div className="mt-2 flex items-center justify-between rounded-md border border-[#26262b] bg-[#131316] px-3 py-2 text-xs text-zinc-300">
               <span className="truncate max-w-[200px]">{serverInfo.serverName}</span>
-              <span className="tabular-telemetry text-zinc-200">
+              <span className="tabular-telemetry text-zinc-100">
                 {serverInfo.connectedDrivers}/{serverInfo.maxClients} 在线
               </span>
             </div>

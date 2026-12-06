@@ -30,14 +30,16 @@ export function LoginView({ onSuccess }: { onSuccess: () => void }) {
       <Card className="border-[#2e2e36]">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Lock className="h-4 w-4 text-[#e10600]" />
-            <CardTitle>AC Hub 管理员登录</CardTitle>
+            <Lock className="size-4 text-[#e10600]" />
+            <CardTitle>Sign in</CardTitle>
           </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">用户名</label>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                Username
+              </label>
               <Input
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -46,7 +48,9 @@ export function LoginView({ onSuccess }: { onSuccess: () => void }) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">密码</label>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                Password
+              </label>
               <Input
                 type="password"
                 value={password}
@@ -58,14 +62,14 @@ export function LoginView({ onSuccess }: { onSuccess: () => void }) {
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 rounded-md border border-red-800/60 bg-red-950/50 px-3 py-2 text-xs text-red-300">
-                <ShieldAlert className="h-4 w-4 shrink-0" />
+              <div className="flex items-center gap-2 rounded-md border border-red-800/60 bg-red-950/50 px-3 py-2 text-sm text-red-300 leading-relaxed">
+                <ShieldAlert className="size-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             <Button type="submit" variant="primary" className="w-full" disabled={loading}>
-              {loading ? "正在验证..." : "登录管理后台"}
+              {loading ? "正在验证..." : "登录"}
             </Button>
           </form>
         </CardContent>

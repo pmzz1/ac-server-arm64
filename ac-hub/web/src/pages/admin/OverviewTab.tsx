@@ -4,18 +4,21 @@ import {
   Play,
   RotateCw,
   Send,
+  Server,
   SkipForward,
   Square,
   Terminal,
   Trash2,
   UserX,
+  Users,
 } from "lucide-react";
 import { api } from "@/api/client";
 import { connectAdminLogsWs } from "@/api/ws";
 import { formatDurationSec } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle, CountPill } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Input, Select } from "@/components/ui/FormControls";
 
 export function OverviewTab() {
@@ -76,13 +79,13 @@ export function OverviewTab() {
 
   const nextSessMutation = useMutation({
     mutationFn: api.nextSession,
-    onSuccess: () => notify(true, "已发送切换下一会话指令 (UDP 207)"),
+    onSuccess: () => notify(true, "已切换到下一会话"),
     onError: (err) => notify(false, err instanceof Error ? err.message : "切换失败"),
   });
 
   const restartSessMutation = useMutation({
     mutationFn: api.restartSession,
-    onSuccess: () => notify(true, "已发送重开当前会话指令 (UDP 208)"),
+    onSuccess: () => notify(true, "已重开当前会话"),
     onError: (err) => notify(false, err instanceof Error ? err.message : "重开失败"),
   });
 
@@ -93,7 +96,7 @@ export function OverviewTab() {
     },
     onSuccess: () => {
       setChatMessage("");
-      notify(true, "消息已发送到服务器聊天频道");
+      notify(true, "消息已发送");
     },
     onError: (err) => notify(false, err instanceof Error ? err.message : "发送失败"),
   });
@@ -108,10 +111,10 @@ export function OverviewTab() {
   const connectedCars = (live?.cars ?? []).filter((c) => c.connected);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {feedback && (
         <div
-          className={`rounded-md border px-3.5 py-2 text-xs font-medium ${
+          className={`rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed ${
             feedback.ok
               ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
               : "border-red-500/40 bg-red-950/50 text-red-300"
@@ -121,39 +124,50 @@ export function OverviewTab() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Process Control */}
         <Card className="lg:col-span-5">
-          <CardHeader className="py-2.5">
-            <CardTitle>进程状态与控制</CardTitle>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Server className="size-4 text-[#e10600]" />
+              <CardTitle>Server</CardTitle>
+            </div>
             <Badge variant={managed ? "green" : "yellow"}>
-              {managed ? "Phase B 受控模式" : "Phase A 只读观察"}
+              {managed ? "Managed" : "Observer"}
             </Badge>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-2.5">
-                <div className="text-zinc-400">运行状态</div>
-                <div className="mt-1 font-semibold text-white">
-                  {status?.running ? "运行中" : "未启动 / 外部托管"}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  STATUS
+                </div>
+                <div className="mt-1 text-sm font-semibold text-white">
+                  {status?.running ? "运行中" : "外部托管"}
                 </div>
               </div>
-              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-2.5">
-                <div className="text-zinc-400">PID / 重启次数</div>
-                <div className="mt-1 tabular-telemetry font-semibold text-white">
-                  {status?.pid || "—"} / {status?.restarts ?? 0}
+              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  PID / RESTARTS
+                </div>
+                <div className="mt-1 tabular-telemetry text-sm font-semibold text-white">
+                  {status?.pid || "—"}
+                  <span className="text-zinc-500"> / </span>
+                  {status?.restarts ?? 0}
                 </div>
               </div>
-              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-2.5 col-span-2">
-                <div className="text-zinc-400">运行时长</div>
-                <div className="mt-1 tabular-telemetry font-semibold text-white">
+              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-3 col-span-2">
+                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  UPTIME
+                </div>
+                <div className="mt-1 tabular-telemetry text-sm font-semibold text-white">
                   {formatDurationSec(status?.uptimeSec ?? 0)}
                 </div>
               </div>
             </div>
 
             {status?.lastError && (
-              <div className="rounded border border-red-800/50 bg-red-950/40 p-2 text-xs text-red-300">
+              <div className="rounded border border-red-800/50 bg-red-950/40 p-2.5 text-sm text-red-300 leading-relaxed">
                 最近错误: {status.lastError}
               </div>
             )}
@@ -163,7 +177,7 @@ export function OverviewTab() {
                 variant="primary"
                 size="sm"
                 disabled={!managed || processAction.isPending}
-                title={!managed ? "Phase A 只读观察模式下已锁定进程启停" : undefined}
+                title={!managed ? "只读观察模式下已锁定进程启停" : undefined}
                 onClick={() => processAction.mutate("start")}
               >
                 <Play className="h-3.5 w-3.5" /> 启动
@@ -172,7 +186,7 @@ export function OverviewTab() {
                 variant="danger"
                 size="sm"
                 disabled={!managed || processAction.isPending}
-                title={!managed ? "Phase A 只读观察模式下已锁定进程启停" : undefined}
+                title={!managed ? "只读观察模式下已锁定进程启停" : undefined}
                 onClick={() => processAction.mutate("stop")}
               >
                 <Square className="h-3.5 w-3.5" /> 停止
@@ -181,10 +195,10 @@ export function OverviewTab() {
                 variant="secondary"
                 size="sm"
                 disabled={!managed || processAction.isPending}
-                title={!managed ? "Phase A 只读观察模式下已锁定进程启停" : undefined}
+                title={!managed ? "只读观察模式下已锁定进程启停" : undefined}
                 onClick={() => processAction.mutate("restart")}
               >
-                <RotateCw className="h-3.5 w-3.5" /> 重启进程
+                <RotateCw className="h-3.5 w-3.5" /> 重启
               </Button>
             </div>
           </CardContent>
@@ -192,8 +206,11 @@ export function OverviewTab() {
 
         {/* Live Plugin Control */}
         <Card className="lg:col-span-7">
-          <CardHeader className="py-2.5">
-            <CardTitle>实时插件控制（Phase A/B 均可用）</CardTitle>
+          <CardHeader className="flex-wrap">
+            <div className="flex items-center gap-2">
+              <SkipForward className="size-4 text-[#e10600]" />
+              <CardTitle>Session Control</CardTitle>
+            </div>
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
@@ -209,7 +226,7 @@ export function OverviewTab() {
                 disabled={restartSessMutation.isPending}
                 onClick={() => restartSessMutation.mutate()}
               >
-                <RotateCw className="h-3.5 w-3.5" /> 重开本场
+                <RotateCw className="h-3.5 w-3.5" /> 重开
               </Button>
             </div>
           </CardHeader>
@@ -246,25 +263,31 @@ export function OverviewTab() {
             </form>
 
             <div>
-              <div className="mb-2 text-xs font-medium text-zinc-400">
-                当前在线车手管理 ({connectedCars.length})
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                <span>ONLINE DRIVERS</span>
+                <CountPill count={connectedCars.length} />
               </div>
               {connectedCars.length === 0 ? (
-                <div className="rounded border border-[#24242b] bg-[#0a0a0b] py-4 text-center text-xs text-zinc-500">
-                  暂无在线车手
+                <div className="rounded border border-[#24242b] bg-[#0a0a0b]">
+                  <EmptyState
+                    icon={Users}
+                    title="暂无在线车手"
+                    description="车手进入服务器后可在此执行踢出操作。"
+                    className="py-6"
+                  />
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-48 overflow-y-auto">
                   {connectedCars.map((c) => (
                     <div
                       key={c.carId}
-                      className="flex items-center justify-between gap-2 rounded border border-[#24242b] bg-[#0a0a0b] px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded border border-[#24242b] bg-[#0a0a0b] px-3 py-2.5 text-sm"
                     >
                       <div className="min-w-0">
                         <div className="font-semibold text-zinc-100 truncate">
                           #{c.carId} {c.driverName}
                         </div>
-                        <div className="text-[11px] text-zinc-500 truncate">{c.carName || c.carModel}</div>
+                        <div className="text-xs text-zinc-400 truncate">{c.carName || c.carModel}</div>
                       </div>
                       <Button
                         size="sm"
@@ -285,12 +308,12 @@ export function OverviewTab() {
 
       {/* Live WebSocket Terminal Logs */}
       <Card className="overflow-hidden">
-        <CardHeader className="py-2.5 flex-wrap">
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-[#e10600]" />
-            <CardTitle>实时终端日志 (WS /api/admin/logs)</CardTitle>
+            <Terminal className="size-4 text-[#e10600]" />
+            <CardTitle>Console</CardTitle>
             <Badge variant={logsConnected ? "green" : "yellow"}>
-              {logsConnected ? "已连接" : "重连中"}
+              {logsConnected ? "CONNECTED" : "RECONNECTING"}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
@@ -308,10 +331,15 @@ export function OverviewTab() {
         </CardHeader>
         <div
           ref={logBoxRef}
-          className="h-72 overflow-y-auto bg-[#070708] p-3 font-mono text-xs leading-5 text-zinc-300"
+          className="h-72 overflow-y-auto bg-[#070708] p-4 font-mono text-xs leading-6 text-zinc-300"
         >
           {logs.length === 0 ? (
-            <div className="text-zinc-500">等待日志流输出...</div>
+            <EmptyState
+              icon={Terminal}
+              title="等待日志流输出"
+              description="后端日志推送到达后将实时显示在这里。"
+              className="py-12"
+            />
           ) : (
             logs.map((line, i) => (
               <div key={i} className="whitespace-pre-wrap break-all hover:bg-white/5 px-1 rounded">

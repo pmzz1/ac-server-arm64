@@ -3,9 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Compass, Crosshair } from "lucide-react";
 import { api } from "@/api/client";
 import type { LiveCar, TrackMapData } from "@/api/types";
+import { getDisplayContentName } from "@/lib/contentFormat";
 import { formatGear, formatLapMs } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 interface TrackMapCanvasProps {
   trackId: string;
@@ -374,22 +375,26 @@ export function TrackMapCanvas({
     onSelectCar(closestId === selectedCarId ? null : closestId);
   };
 
+  const displayTrackName = trackId
+    ? getDisplayContentName(trackName, trackId)
+    : "—";
+
   return (
     <Card className="overflow-hidden flex flex-col">
-      <CardHeader className="py-2.5">
+      <CardHeader className="py-3">
         <div className="flex items-center gap-2 min-w-0">
-          <Compass className="h-4 w-4 text-[#e10600] shrink-0" />
-          <CardTitle className="truncate">实时赛道雷达 · {trackName || trackId}</CardTitle>
+          <Compass className="size-4 text-[#e10600] shrink-0" />
+          <CardTitle>Track Map</CardTitle>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Badge variant="outline">
-            {mapData?.mode === "image" ? "官方底图" : mapData?.mode === "outline" ? "轨迹轮廓" : "采集等待"}
-          </Badge>
+        <div className="flex items-center gap-2 shrink-0 min-w-0">
+          <span className="text-xs text-zinc-300 truncate max-w-[160px] sm:max-w-xs">
+            {displayTrackName}
+          </span>
           {selectedCarId !== null && (
             <button
               type="button"
               onClick={() => onSelectCar(null)}
-              className="inline-flex items-center gap-1 rounded border border-[#e10600]/40 bg-[#e10600]/15 px-2 py-0.5 text-[11px] text-[#ff6862] hover:bg-[#e10600]/25 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded border border-[#e10600]/40 bg-[#e10600]/15 px-2 py-0.5 text-xs text-[#ff6862] hover:bg-[#e10600]/25 cursor-pointer"
             >
               <Crosshair className="h-3 w-3" />
               取消锁定
@@ -409,37 +414,39 @@ export function TrackMapCanvas({
           {!((mapData?.mode === "image" && imageReady && mapData.mapIni) ||
             (mapData?.outline && mapData.outline.length > 2 && outlineBounds)) && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4">
-              <p className="max-w-full whitespace-normal text-center text-xs sm:text-sm text-zinc-500">
-                暂无赛道地图或轮廓数据（有有效圈完成时将自动采集轨迹）
-              </p>
+              <EmptyState
+                icon={Compass}
+                title="暂无赛道地图"
+                description="有有效圈完成时将自动采集赛道轮廓。"
+              />
             </div>
           )}
           {hoveredCar && (
             <div
-              className="pointer-events-none absolute z-10 w-52 rounded-md border border-[#32323c] bg-[#131316]/95 p-2.5 text-xs shadow-xl backdrop-blur-xs"
+              className="pointer-events-none absolute z-10 w-56 rounded-md border border-[#32323c] bg-[#131316]/95 p-3 text-xs shadow-xl backdrop-blur-xs"
               style={{
-                left: Math.min(Math.max(8, hoveredCar.x + 12), (containerRef.current?.clientWidth || 320) - 216),
+                left: Math.min(Math.max(8, hoveredCar.x + 12), (containerRef.current?.clientWidth || 320) - 232),
                 top: Math.max(8, hoveredCar.y - 40),
               }}
             >
-              <div className="flex items-center justify-between gap-2 font-semibold text-white">
+              <div className="flex items-center justify-between gap-2 text-sm font-semibold text-white">
                 <span className="truncate">
                   P{hoveredCar.car.position} {hoveredCar.car.driverName}
                 </span>
                 <span className="tabular-telemetry text-[#e10600]">#{hoveredCar.car.carId}</span>
               </div>
-              <div className="mt-0.5 truncate text-[11px] text-zinc-400">{hoveredCar.car.carName}</div>
-              <div className="mt-2 grid grid-cols-3 gap-1 border-t border-[#26262b] pt-1.5 text-[11px]">
+              <div className="mt-0.5 truncate text-xs text-zinc-300">{hoveredCar.car.carName}</div>
+              <div className="mt-2 grid grid-cols-3 gap-1.5 border-t border-[#26262b] pt-2 text-xs">
                 <div>
-                  <span className="text-zinc-500 block">速度</span>
+                  <span className="text-zinc-400 block">SPEED</span>
                   <span className="tabular-telemetry text-zinc-100">{Math.round(hoveredCar.car.speedKmh)} km/h</span>
                 </div>
                 <div>
-                  <span className="text-zinc-500 block">档位</span>
+                  <span className="text-zinc-400 block">GEAR</span>
                   <span className="tabular-telemetry text-zinc-100">{formatGear(hoveredCar.car.gear)}</span>
                 </div>
                 <div>
-                  <span className="text-zinc-500 block">最佳圈</span>
+                  <span className="text-zinc-400 block">BEST</span>
                   <span className="tabular-telemetry text-[#22c55e]">{formatLapMs(hoveredCar.car.bestLapMs)}</span>
                 </div>
               </div>

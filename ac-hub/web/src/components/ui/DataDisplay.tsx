@@ -25,7 +25,7 @@ export function Tabs<T extends string>({ value, onChange, items, className }: Ta
             type="button"
             onClick={() => onChange(item.value)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
+              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
               active
                 ? "bg-[#1e1e24] text-white shadow-sm border border-[#32323b]"
                 : "text-zinc-400 hover:text-zinc-200 border border-transparent"
@@ -69,7 +69,7 @@ export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTa
   return (
     <th
       className={cn(
-        "h-9 px-3 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-zinc-400 whitespace-nowrap",
+        "h-10 px-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-zinc-400 whitespace-nowrap",
         className
       )}
       {...props}
@@ -78,7 +78,7 @@ export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTa
 }
 
 export function TableCell({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-3 py-2.5 align-middle text-xs sm:text-sm", className)} {...props} />;
+  return <td className={cn("px-3 py-3 align-middle text-sm", className)} {...props} />;
 }
 
 export interface DialogProps {
@@ -99,8 +99,8 @@ export function Dialog({ open, onClose, title, children, maxWidthClass = "max-w-
           maxWidthClass
         )}
       >
-        <div className="flex items-center justify-between border-b border-[#26262b] px-4 py-3">
-          <h4 className="text-sm font-semibold text-zinc-100">{title}</h4>
+        <div className="flex items-center justify-between border-b border-[#26262b] px-4 py-3 sm:px-5">
+          <h4 className="text-base font-semibold text-zinc-100">{title}</h4>
           <button
             type="button"
             onClick={onClose}
@@ -109,7 +109,7 @@ export function Dialog({ open, onClose, title, children, maxWidthClass = "max-w-
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="p-4 sm:p-5">{children}</div>
       </div>
     </div>
   );

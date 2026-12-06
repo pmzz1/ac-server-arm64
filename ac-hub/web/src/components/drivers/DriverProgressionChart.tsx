@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import uPlot from "uplot";
+import { TrendingUp } from "lucide-react";
 import type { DriverProgressionPoint } from "@/api/types";
 import { formatLapMs } from "@/lib/format";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 interface DriverProgressionChartProps {
   points: DriverProgressionPoint[];
@@ -123,9 +125,11 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
 
   if (points.length === 0) {
     return (
-      <div className="flex h-[220px] items-center justify-center text-sm text-zinc-500">
-        当前组合暂无圈速趋势数据
-      </div>
+      <EmptyState
+        icon={TrendingUp}
+        title="暂无趋势数据"
+        description="当前赛道与车型组合暂未记录到圈速。"
+      />
     );
   }
 

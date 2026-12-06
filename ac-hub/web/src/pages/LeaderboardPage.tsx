@@ -14,7 +14,8 @@ import {
 } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle, CountPill } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Select, Switch } from "@/components/ui/FormControls";
 import {
   Table,
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/DataDisplay";
 
 export function LeaderboardPage() {
-  useDocumentTitle("圈速榜");
+  useDocumentTitle("Leaderboard");
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"board" | "records">("board");
   const [track, setTrack] = useState("");
@@ -84,24 +85,19 @@ export function LeaderboardPage() {
   const entries = board?.entries ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <Award className="h-5 w-5 text-[#e10600]" />
-            <span>圈速榜与赛道纪录</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400">
-            汇总实时遥测与 Stracker 历史圈速，支持按赛道、车型与时间窗口筛选。
-          </p>
-        </div>
+        <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+          <Award className="h-5 w-5 text-[#e10600]" />
+          <span>Leaderboard</span>
+        </h1>
 
         <Tabs
           value={activeTab}
           onChange={setActiveTab}
           items={[
-            { value: "board", label: "圈速排行榜", icon: <Trophy className="h-3.5 w-3.5" /> },
-            { value: "records", label: "赛道纪录总览", icon: <Crown className="h-3.5 w-3.5" /> },
+            { value: "board", label: "Lap Times", icon: <Trophy className="size-4" /> },
+            { value: "records", label: "Records", icon: <Crown className="size-4" /> },
           ]}
         />
       </div>
@@ -110,11 +106,13 @@ export function LeaderboardPage() {
         <>
           {/* Filter Bar */}
           <Card>
-            <CardContent className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <CardContent className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">赛道</label>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  Track
+                </label>
                 <Select value={track} onChange={(e) => setTrack(e.target.value)}>
-                  <option value="">全部 / 默认赛道</option>
+                  <option value="">全部赛道</option>
                   {tracks.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name} ({t.lapCount} 圈)
@@ -124,7 +122,9 @@ export function LeaderboardPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">车型</label>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  Car
+                </label>
                 <Select value={car} onChange={(e) => setCar(e.target.value)}>
                   <option value="">全部车型</option>
                   {cars.map((c) => (
@@ -136,7 +136,9 @@ export function LeaderboardPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">时间范围</label>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  Period
+                </label>
                 <Select
                   value={period}
                   onChange={(e) => setPeriod(e.target.value as "all" | "30d" | "7d")}
@@ -148,7 +150,9 @@ export function LeaderboardPage() {
               </div>
 
               <div className="flex h-9 items-center justify-between rounded-md border border-[#26262b] bg-[#0a0a0b] px-3">
-                <span className="text-xs text-zinc-300">仅显示有效圈</span>
+                <span className="text-xs font-semibold uppercase tracking-wide text-zinc-300">
+                  Valid only
+                </span>
                 <Switch checked={validOnly} onCheckedChange={setValidOnly} />
               </div>
             </CardContent>
@@ -156,12 +160,12 @@ export function LeaderboardPage() {
 
           {/* Theoretical Best Card */}
           <Card className="border-[#a855f7]/35 bg-gradient-to-r from-[#17121f] via-[#131316] to-[#131316]">
-            <CardContent className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-0.5">
+            <CardContent className="p-4 sm:p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant="purple">理论最佳圈 (Theoretical Best)</Badge>
+                  <Badge variant="purple">Theoretical Best</Badge>
                   {board?.trackId && (
-                    <span className="text-xs text-zinc-400">
+                    <span className="text-xs text-zinc-300">
                       {board.trackId}
                       {board.carModel ? ` · ${board.carModel}` : ""}
                     </span>
@@ -172,17 +176,19 @@ export function LeaderboardPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
                 {[
-                  { label: "最佳 S1", val: tb?.s1Ms },
-                  { label: "最佳 S2", val: tb?.s2Ms },
-                  { label: "最佳 S3", val: tb?.s3Ms },
+                  { label: "S1", val: tb?.s1Ms },
+                  { label: "S2", val: tb?.s2Ms },
+                  { label: "S3", val: tb?.s3Ms },
                 ].map((sec) => (
                   <div
                     key={sec.label}
                     className="rounded-md border border-[#a855f7]/25 bg-[#0e0c14] px-3 py-2 text-center"
                   >
-                    <div className="text-[11px] text-zinc-400">{sec.label}</div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                      {sec.label}
+                    </div>
                     <div className="tabular-telemetry text-sm sm:text-base font-semibold text-[#c084fc]">
                       {formatSectorMs(sec.val)}
                     </div>
@@ -194,33 +200,41 @@ export function LeaderboardPage() {
 
           {/* Leaderboard Table */}
           <Card className="overflow-hidden">
-            <CardHeader className="py-2.5">
-              <CardTitle>圈速明细 ({entries.length})</CardTitle>
-              {isAdmin && <Badge variant="accent">管理员作废控制已激活</Badge>}
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <Trophy className="size-4 text-[#e10600]" />
+                <CardTitle>Lap Times</CardTitle>
+                <CountPill count={entries.length} />
+              </div>
+              {isAdmin && <Badge variant="accent">Moderation</Badge>}
             </CardHeader>
 
             {isLoading ? (
-              <div className="py-12 text-center text-sm text-zinc-400">正在加载圈速数据...</div>
+              <div className="py-12 text-center text-sm text-zinc-300">正在加载圈速数据...</div>
             ) : entries.length === 0 ? (
-              <div className="py-12 text-center text-sm text-zinc-500">当前筛选条件下暂无圈速记录</div>
+              <EmptyState
+                icon={Trophy}
+                title="暂无圈速记录"
+                description="尝试切换赛道、车型或放宽有效圈筛选条件。"
+              />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-12">排名</TableHead>
-                    <TableHead>车手</TableHead>
-                    <TableHead>车型</TableHead>
-                    <TableHead className="text-right">圈速</TableHead>
-                    <TableHead className="text-right">Gap</TableHead>
+                    <TableHead className="w-12">POS</TableHead>
+                    <TableHead>DRIVER</TableHead>
+                    <TableHead>CAR</TableHead>
+                    <TableHead className="text-right">BEST</TableHead>
+                    <TableHead className="text-right">GAP</TableHead>
                     <TableHead className="text-right">S1</TableHead>
                     <TableHead className="text-right">S2</TableHead>
                     <TableHead className="text-right">S3</TableHead>
-                    <TableHead className="text-center">Cuts</TableHead>
-                    <TableHead className="text-right hidden md:table-cell">Grip</TableHead>
-                    <TableHead className="text-right hidden md:table-cell">极速</TableHead>
-                    <TableHead className="text-center">来源</TableHead>
-                    <TableHead className="text-right hidden lg:table-cell">记录时间</TableHead>
-                    {isAdmin && <TableHead className="text-right">管理</TableHead>}
+                    <TableHead className="text-center">CUTS</TableHead>
+                    <TableHead className="text-right hidden md:table-cell">GRIP</TableHead>
+                    <TableHead className="text-right hidden md:table-cell">TOP SPEED</TableHead>
+                    <TableHead className="text-center">SOURCE</TableHead>
+                    <TableHead className="text-right hidden lg:table-cell">DATE</TableHead>
+                    {isAdmin && <TableHead className="text-right">ACTION</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -229,7 +243,7 @@ export function LeaderboardPage() {
                     return (
                       <TableRow
                         key={entry.lapId}
-                        className={cn(entry.invalidatedByAdmin && "opacity-55 bg-red-950/10")}
+                        className={cn(entry.invalidatedByAdmin && "bg-red-950/20")}
                       >
                         <TableCell className="tabular-telemetry font-bold">
                           <span
@@ -257,13 +271,13 @@ export function LeaderboardPage() {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-xs text-zinc-300 whitespace-nowrap">
+                        <TableCell className="text-sm text-zinc-300 whitespace-nowrap">
                           {entry.carName || entry.carModel}
                         </TableCell>
                         <TableCell
                           className={cn(
                             "text-right tabular-telemetry font-semibold whitespace-nowrap",
-                            entry.invalidatedByAdmin && "line-through text-zinc-500",
+                            entry.invalidatedByAdmin && "line-through text-zinc-400",
                             !entry.invalidatedByAdmin && entry.rank === 1
                               ? "text-[#a855f7]"
                               : "text-white"
@@ -271,7 +285,7 @@ export function LeaderboardPage() {
                         >
                           {formatLapMs(entry.lapMs)}
                         </TableCell>
-                        <TableCell className="text-right tabular-telemetry text-zinc-400 whitespace-nowrap">
+                        <TableCell className="text-right tabular-telemetry text-zinc-300 whitespace-nowrap">
                           {entry.rank === 1 ? "—" : formatGapMs(entry.gapMs)}
                         </TableCell>
                         <TableCell
@@ -302,7 +316,7 @@ export function LeaderboardPage() {
                           {entry.cuts > 0 ? (
                             <span className="text-red-400 font-semibold">{entry.cuts}</span>
                           ) : (
-                            <span className="text-zinc-500">0</span>
+                            <span className="text-zinc-400">0</span>
                           )}
                         </TableCell>
                         <TableCell className="text-right tabular-telemetry text-zinc-300 hidden md:table-cell">
@@ -354,23 +368,31 @@ export function LeaderboardPage() {
         </>
       ) : (
         <Card className="overflow-hidden">
-          <CardHeader className="py-2.5">
-            <CardTitle>赛道 × 车型最快纪录总览 ({records.length})</CardTitle>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Crown className="size-4 text-[#e10600]" />
+              <CardTitle>Records</CardTitle>
+              <CountPill count={records.length} />
+            </div>
           </CardHeader>
           {recordsLoading ? (
-            <div className="py-12 text-center text-sm text-zinc-400">正在加载纪录总览...</div>
+            <div className="py-12 text-center text-sm text-zinc-300">正在加载纪录总览...</div>
           ) : records.length === 0 ? (
-            <div className="py-12 text-center text-sm text-zinc-500">暂无赛道纪录</div>
+            <EmptyState
+              icon={Crown}
+              title="暂无赛道纪录"
+              description="完成有效圈后将自动统计每组赛道与车型的最快纪录。"
+            />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>赛道</TableHead>
-                  <TableHead>车型</TableHead>
-                  <TableHead>纪录保持者</TableHead>
-                  <TableHead className="text-right">最快有效圈</TableHead>
-                  <TableHead className="text-right">总圈数</TableHead>
-                  <TableHead className="text-right">刷出时间</TableHead>
+                  <TableHead>TRACK</TableHead>
+                  <TableHead>CAR</TableHead>
+                  <TableHead>DRIVER</TableHead>
+                  <TableHead className="text-right">BEST</TableHead>
+                  <TableHead className="text-right">LAPS</TableHead>
+                  <TableHead className="text-right">DATE</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

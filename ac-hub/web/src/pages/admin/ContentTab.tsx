@@ -5,7 +5,8 @@ import { CHUNK_SIZE_BYTES, api } from "@/api/client";
 import { formatBytes } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle, CountPill } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Select } from "@/components/ui/FormControls";
 
 export function ContentTab() {
@@ -51,7 +52,6 @@ export function ContentTab() {
 
     try {
       const initRes = await api.uploadInit(file.name, totalSize, kind);
-      // Enforce <= 32MB chunk size strictly per CONTRACT.md
       const chunkSize = Math.min(CHUNK_SIZE_BYTES, initRes.chunkSize || CHUNK_SIZE_BYTES);
       const totalChunks = Math.max(1, Math.ceil(totalSize / chunkSize));
 
@@ -88,7 +88,7 @@ export function ContentTab() {
       queryClient.invalidateQueries({ queryKey: ["admin-content"] });
       setMsg({
         ok: true,
-        text: `安装成功 (${completeRes.kind}): ${completeRes.installed.join(", ")}`,
+        text: `安装成功: ${completeRes.installed.join(", ")}`,
       });
     } catch (err) {
       setMsg({
@@ -100,14 +100,17 @@ export function ContentTab() {
     }
   };
 
+  const cars = content?.cars ?? [];
+  const tracks = content?.tracks ?? [];
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Chunked Upload Card */}
       <Card>
-        <CardHeader className="py-2.5 flex-wrap">
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
-            <UploadCloud className="h-4 w-4 text-[#e10600]" />
-            <CardTitle>内容包分块上传 (严格 32MB 分片)</CardTitle>
+            <UploadCloud className="size-4 text-[#e10600]" />
+            <CardTitle>Upload</CardTitle>
           </div>
           <div className="w-40">
             <Select
@@ -115,13 +118,13 @@ export function ContentTab() {
               disabled={uploading}
               onChange={(e) => setKind(e.target.value as "auto" | "car" | "track")}
             >
-              <option value="auto">自动识别 (auto)</option>
-              <option value="car">强制车辆 (car)</option>
-              <option value="track">强制赛道 (track)</option>
+              <option value="auto">自动识别</option>
+              <option value="car">车辆包</option>
+              <option value="track">赛道包</option>
             </Select>
           </div>
         </CardHeader>
-        <CardContent className="p-4 space-y-3">
+        <CardContent className="p-4 sm:p-5 space-y-3">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -143,12 +146,9 @@ export function ContentTab() {
                 : "border-[#2e2e36] bg-[#0a0a0b] hover:border-zinc-500"
             }`}
           >
-            <FileArchive className="h-8 w-8 text-zinc-400 mb-2" />
-            <p className="text-sm font-medium text-zinc-200">
-              拖拽 `.zip` Mod 包到此处，或点击选择文件
-            </p>
-            <p className="mt-1 text-xs text-zinc-500">
-              按 32 MB (33,554,432 B) 切片依次调用 init → chunk → complete，自动绕过 100 MB 网关上限
+            <FileArchive className="size-8 text-zinc-500 mb-2" />
+            <p className="text-sm font-medium text-zinc-200 leading-relaxed">
+              拖拽或点击选择 `.zip` 车辆/赛道包，系统会自动按 32 MB 分片上传。
             </p>
             <input
               ref={fileInputRef}
@@ -164,8 +164,8 @@ export function ContentTab() {
           </div>
 
           {progress && (
-            <div className="rounded-md border border-[#26262b] bg-[#0c0c0f] p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs">
+            <div className="rounded-md border border-[#26262b] bg-[#0c0c0f] p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-sm">
                 <span className="font-medium text-zinc-200 truncate">{progress.filename}</span>
                 <span className="tabular-telemetry font-bold text-[#22c55e]">
                   {progress.percent.toFixed(1)}%
@@ -177,7 +177,7 @@ export function ContentTab() {
                   style={{ width: `${progress.percent}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between text-[11px] tabular-telemetry text-zinc-400">
+              <div className="flex items-center justify-between text-xs tabular-telemetry text-zinc-300">
                 <span>
                   分片 {progress.chunkIndex} / {progress.totalChunks}
                 </span>
@@ -190,7 +190,7 @@ export function ContentTab() {
 
           {msg && (
             <div
-              className={`rounded-md border px-3.5 py-2 text-xs font-medium ${
+              className={`rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed ${
                 msg.ok
                   ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
                   : "border-red-500/40 bg-red-950/50 text-red-300"
@@ -203,26 +203,33 @@ export function ContentTab() {
       </Card>
 
       {/* Installed Cars & Tracks */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
-          <CardHeader className="py-2.5">
+          <CardHeader>
             <div className="flex items-center gap-2">
-              <Car className="h-4 w-4 text-[#e10600]" />
-              <CardTitle>已安装车辆 ({content?.cars.length ?? 0})</CardTitle>
+              <Car className="size-4 text-[#e10600]" />
+              <CardTitle>Cars</CardTitle>
+              <CountPill count={cars.length} />
             </div>
           </CardHeader>
-          <CardContent className="p-3 space-y-2 max-h-[380px] overflow-y-auto">
+          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[400px] overflow-y-auto">
             {isLoading ? (
-              <div className="py-6 text-center text-xs text-zinc-400">加载中...</div>
+              <div className="py-6 text-center text-sm text-zinc-300">加载中...</div>
+            ) : cars.length === 0 ? (
+              <EmptyState
+                icon={Car}
+                title="暂无已安装车辆"
+                description="上传车辆包后将显示在这里。"
+              />
             ) : (
-              (content?.cars ?? []).map((c) => (
+              cars.map((c) => (
                 <div
                   key={c.model}
-                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2.5 text-sm"
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-zinc-100 truncate">{c.name || c.model}</div>
-                    <div className="text-[11px] text-zinc-500 truncate">
+                    <div className="text-xs text-zinc-400 truncate">
                       {c.model} · {c.skins.length} 个涂装
                     </div>
                   </div>
@@ -241,29 +248,36 @@ export function ContentTab() {
         </Card>
 
         <Card>
-          <CardHeader className="py-2.5">
+          <CardHeader>
             <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-[#e10600]" />
-              <CardTitle>已安装赛道 ({content?.tracks.length ?? 0})</CardTitle>
+              <MapPin className="size-4 text-[#e10600]" />
+              <CardTitle>Tracks</CardTitle>
+              <CountPill count={tracks.length} />
             </div>
           </CardHeader>
-          <CardContent className="p-3 space-y-2 max-h-[380px] overflow-y-auto">
+          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[400px] overflow-y-auto">
             {isLoading ? (
-              <div className="py-6 text-center text-xs text-zinc-400">加载中...</div>
+              <div className="py-6 text-center text-sm text-zinc-300">加载中...</div>
+            ) : tracks.length === 0 ? (
+              <EmptyState
+                icon={MapPin}
+                title="暂无已安装赛道"
+                description="上传赛道包后将显示在这里。"
+              />
             ) : (
-              (content?.tracks ?? []).map((t) => (
+              tracks.map((t) => (
                 <div
                   key={t.id}
-                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2.5 text-sm"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <span className="font-semibold text-zinc-100 truncate">{t.name || t.id}</span>
                       <Badge variant={t.hasMap ? "green" : "outline"}>
-                        {t.hasMap ? "含 map.png" : "轮廓模式"}
+                        {t.hasMap ? "Map" : "Outline"}
                       </Badge>
                     </div>
-                    <div className="text-[11px] text-zinc-500 truncate">
+                    <div className="text-xs text-zinc-400 truncate">
                       {t.id} · {t.lengthM ? `${t.lengthM}m` : "未知长度"}
                     </div>
                   </div>

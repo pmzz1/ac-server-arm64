@@ -7,7 +7,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
       <input
         ref={ref}
         className={cn(
-          "flex h-9 w-full rounded-md border border-[#26262b] bg-[#0a0a0b] px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#e10600] focus:outline-none focus:ring-1 focus:ring-[#e10600]/50 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-9 w-full rounded-md border border-[#26262b] bg-[#0a0a0b] px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-[#e10600] focus:outline-none focus:ring-1 focus:ring-[#e10600]/50 disabled:cursor-not-allowed disabled:opacity-75",
           className
         )}
         {...props}
@@ -23,7 +23,7 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
       <select
         ref={ref}
         className={cn(
-          "flex h-9 w-full rounded-md border border-[#26262b] bg-[#0a0a0b] px-2.5 py-1.5 text-sm text-zinc-100 focus:border-[#e10600] focus:outline-none focus:ring-1 focus:ring-[#e10600]/50 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-9 w-full rounded-md border border-[#26262b] bg-[#0a0a0b] px-2.5 py-1.5 text-sm text-zinc-100 focus:border-[#e10600] focus:outline-none focus:ring-1 focus:ring-[#e10600]/50 disabled:cursor-not-allowed disabled:opacity-75",
           className
         )}
         {...props}
@@ -43,7 +43,7 @@ export const Textarea = React.forwardRef<
     <textarea
       ref={ref}
       className={cn(
-        "flex min-h-[76px] w-full rounded-md border border-[#26262b] bg-[#0a0a0b] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-[#e10600] focus:outline-none focus:ring-1 focus:ring-[#e10600]/50 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex min-h-[76px] w-full rounded-md border border-[#26262b] bg-[#0a0a0b] px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-400 focus:border-[#e10600] focus:outline-none focus:ring-1 focus:ring-[#e10600]/50 disabled:cursor-not-allowed disabled:opacity-75",
         className
       )}
       {...props}
@@ -67,7 +67,7 @@ export function Switch({ checked, onCheckedChange, label, disabled }: SwitchProp
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
-      className="inline-flex items-center gap-2 text-sm text-zinc-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      className="inline-flex items-center gap-2 text-sm text-zinc-200 cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
     >
       <span
         className={cn(

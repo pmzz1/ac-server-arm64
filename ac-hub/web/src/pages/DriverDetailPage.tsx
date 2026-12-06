@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Calendar, CheckCircle2, History, TrendingUp, Trophy } from "lucide-react";
+import { ArrowLeft, Calendar, CheckCircle2, History, TrendingUp, Trophy, UserX } from "lucide-react";
 import { api } from "@/api/client";
 import {
   formatLapMs,
@@ -11,7 +11,8 @@ import {
   sessionTypeShort,
 } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle, CountPill } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Select } from "@/components/ui/FormControls";
 import {
   Table,
@@ -34,7 +35,7 @@ export function DriverDetailPage() {
     enabled: Boolean(decodedGuid),
   });
 
-  useDocumentTitle(data?.driver?.name || "车手档案");
+  useDocumentTitle(data?.driver?.name || "Drivers");
 
   const { data: sessions = [] } = useQuery({
     queryKey: ["sessions", 15],
@@ -63,11 +64,17 @@ export function DriverDetailPage() {
   }, [data?.progression, activeCombo]);
 
   if (isLoading) {
-    return <div className="py-16 text-center text-sm text-zinc-400">正在加载车手详情...</div>;
+    return <div className="py-16 text-center text-sm text-zinc-300">正在加载车手详情...</div>;
   }
 
   if (!data) {
-    return <div className="py-16 text-center text-sm text-zinc-500">未找到车手数据</div>;
+    return (
+      <EmptyState
+        icon={UserX}
+        title="未找到车手数据"
+        description="请返回车手列表确认 GUID 是否有效。"
+      />
+    );
   }
 
   const { driver, pbs, recentLaps } = data;
@@ -75,68 +82,69 @@ export function DriverDetailPage() {
     driver.totalLaps > 0 ? ((driver.validLaps / driver.totalLaps) * 100).toFixed(1) : "0.0";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1 min-w-0 max-w-full">
           <Link
             to="/drivers"
-            className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
+            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> 返回车手列表
           </Link>
           <h1 className="text-xl sm:text-2xl font-bold text-white break-words">{driver.name}</h1>
-          <p className="tabular-telemetry text-xs text-zinc-500 break-all">GUID: {driver.guid}</p>
+          <p className="tabular-telemetry text-xs text-zinc-400 break-all">GUID: {driver.guid}</p>
         </div>
       </div>
 
       {/* Career Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         <Card>
-          <CardContent className="p-3.5">
-            <div className="text-xs text-zinc-400">生涯总圈数</div>
+          <CardContent className="p-4 sm:p-5">
+            <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">LAPS</div>
             <div className="mt-1 tabular-telemetry text-2xl font-bold text-white">
               {driver.totalLaps}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-3.5">
-            <div className="flex items-center gap-1 text-xs text-zinc-400">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#22c55e]" /> 有效圈 / 有效率
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#22c55e]" /> VALID
             </div>
             <div className="mt-1 tabular-telemetry text-2xl font-bold text-[#22c55e]">
-              {driver.validLaps} <span className="text-sm font-normal text-zinc-400">({validRate}%)</span>
+              {driver.validLaps}{" "}
+              <span className="text-sm font-normal text-zinc-300">({validRate}%)</span>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-3.5">
-            <div className="flex items-center gap-1 text-xs text-zinc-400">
-              <Calendar className="h-3.5 w-3.5 text-sky-400" /> 首次记录
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <Calendar className="h-3.5 w-3.5 text-sky-400" /> FIRST SEEN
             </div>
-            <div className="mt-1 tabular-telemetry text-sm font-semibold text-zinc-100">
+            <div className="mt-1.5 tabular-telemetry text-sm font-semibold text-zinc-100">
               {formatTimestamp(driver.firstSeen)}
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-3.5">
-            <div className="flex items-center gap-1 text-xs text-zinc-400">
-              <History className="h-3.5 w-3.5 text-amber-400" /> 最近活跃
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <History className="h-3.5 w-3.5 text-amber-400" /> LAST SEEN
             </div>
-            <div className="mt-1 text-sm font-semibold text-zinc-100">
+            <div className="mt-1.5 text-sm font-semibold text-zinc-100">
               {formatRelativeTime(driver.lastSeen)}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* uPlot Lap Progression */}
+      {/* Lap Progression */}
       <Card>
-        <CardHeader className="py-2.5 flex-wrap">
+        <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-[#e10600]" />
-            <CardTitle>圈速进步趋势曲线 (uPlot)</CardTitle>
+            <TrendingUp className="size-4 text-[#e10600]" />
+            <CardTitle>Progress</CardTitle>
           </div>
           {combos.length > 0 && (
             <div className="w-full sm:w-72">
@@ -150,29 +158,34 @@ export function DriverDetailPage() {
             </div>
           )}
         </CardHeader>
-        <CardContent className="p-3 sm:p-4">
+        <CardContent className="p-4 sm:p-5">
           <DriverProgressionChart points={filteredProgression} />
         </CardContent>
       </Card>
 
       {/* PBs + Recent Sessions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-7 overflow-hidden">
-          <CardHeader className="py-2.5">
+          <CardHeader>
             <div className="flex items-center gap-2">
-              <Trophy className="h-4 w-4 text-[#a855f7]" />
-              <CardTitle>各赛道 + 车型个人最佳 (PB)</CardTitle>
+              <Trophy className="size-4 text-[#a855f7]" />
+              <CardTitle>Personal Bests</CardTitle>
+              <CountPill count={pbs.length} />
             </div>
           </CardHeader>
           {pbs.length === 0 ? (
-            <div className="py-8 text-center text-sm text-zinc-500">暂无 PB 记录</div>
+            <EmptyState
+              icon={Trophy}
+              title="暂无 PB 记录"
+              description="跑出有效圈后会自动生成各赛道与车型组合的最佳成绩。"
+            />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>赛道</TableHead>
-                  <TableHead>车型</TableHead>
-                  <TableHead className="text-right">PB 圈速</TableHead>
+                  <TableHead>TRACK</TableHead>
+                  <TableHead>CAR</TableHead>
+                  <TableHead className="text-right">BEST</TableHead>
                   <TableHead className="text-right">S1 / S2 / S3</TableHead>
                 </TableRow>
               </TableHeader>
@@ -180,11 +193,11 @@ export function DriverDetailPage() {
                 {pbs.map((pb) => (
                   <TableRow key={`${pb.trackId}-${pb.carModel}-${pb.lapId}`}>
                     <TableCell className="font-medium text-zinc-100">{pb.trackId}</TableCell>
-                    <TableCell className="text-xs text-zinc-300">{pb.carName || pb.carModel}</TableCell>
+                    <TableCell className="text-sm text-zinc-300">{pb.carName || pb.carModel}</TableCell>
                     <TableCell className="text-right tabular-telemetry font-bold text-[#22c55e]">
                       {formatLapMs(pb.lapMs)}
                     </TableCell>
-                    <TableCell className="text-right tabular-telemetry text-xs text-zinc-400 whitespace-nowrap">
+                    <TableCell className="text-right tabular-telemetry text-xs text-zinc-300 whitespace-nowrap">
                       {formatSectorMs(pb.s1Ms)} / {formatSectorMs(pb.s2Ms)} / {formatSectorMs(pb.s3Ms)}
                     </TableCell>
                   </TableRow>
@@ -195,29 +208,39 @@ export function DriverDetailPage() {
         </Card>
 
         <Card className="lg:col-span-5 overflow-hidden">
-          <CardHeader className="py-2.5">
-            <CardTitle>近期服务器会话</CardTitle>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <History className="size-4 text-[#e10600]" />
+              <CardTitle>Recent Sessions</CardTitle>
+              <CountPill count={sessions.length} />
+            </div>
           </CardHeader>
-          <CardContent className="p-3 space-y-2 max-h-[300px] overflow-y-auto">
+          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[320px] overflow-y-auto">
             {sessions.length === 0 ? (
-              <div className="py-6 text-center text-sm text-zinc-500">暂无历史会话</div>
+              <EmptyState
+                icon={History}
+                title="暂无历史会话"
+                description="服务器结束或进行会话后会在这里列出。"
+              />
             ) : (
               sessions.map((s) => (
                 <Link
                   key={s.id}
                   to={`/sessions/${encodeURIComponent(s.id)}`}
-                  className="flex items-center justify-between gap-2 rounded-md border border-[#24242b] bg-[#0e0e11] px-3 py-2 text-xs hover:border-[#e10600]/60 transition-colors"
+                  className="flex items-center justify-between gap-2 rounded-md border border-[#24242b] bg-[#0e0e11] px-3 py-2.5 text-sm hover:border-[#e10600]/60 transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <Badge variant="outline">{sessionTypeShort(s.type)}</Badge>
-                      <span className="font-semibold text-zinc-100 truncate">{s.trackName || s.trackId}</span>
+                      <span className="font-semibold text-zinc-100 truncate">
+                        {s.trackName || s.trackId}
+                      </span>
                     </div>
-                    <div className="mt-1 text-[11px] text-zinc-400">
+                    <div className="mt-1 text-xs text-zinc-400">
                       {formatTimestamp(s.startedAt)} · {s.driverCount} 车手 · {s.lapCount} 圈
                     </div>
                   </div>
-                  <span className="text-[#ff6862] shrink-0">详情 →</span>
+                  <span className="text-xs font-medium text-[#ff6862] shrink-0">详情 →</span>
                 </Link>
               ))
             )}
@@ -227,47 +250,59 @@ export function DriverDetailPage() {
 
       {/* Recent Laps */}
       <Card className="overflow-hidden">
-        <CardHeader className="py-2.5">
-          <CardTitle>最近跑圈记录 ({recentLaps.length})</CardTitle>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <TrendingUp className="size-4 text-[#e10600]" />
+            <CardTitle>Recent Laps</CardTitle>
+            <CountPill count={recentLaps.length} />
+          </div>
         </CardHeader>
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead>赛道</TableHead>
-              <TableHead>车型</TableHead>
-              <TableHead className="text-right">圈速</TableHead>
-              <TableHead className="text-right">S1 / S2 / S3</TableHead>
-              <TableHead className="text-center">状态</TableHead>
-              <TableHead className="text-right">时间</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {recentLaps.map((lap) => (
-              <TableRow key={lap.lapId}>
-                <TableCell className="text-zinc-100">{lap.trackId}</TableCell>
-                <TableCell className="text-xs text-zinc-300">{lap.carName || lap.carModel}</TableCell>
-                <TableCell className="text-right tabular-telemetry font-semibold text-white">
-                  {formatLapMs(lap.lapMs)}
-                </TableCell>
-                <TableCell className="text-right tabular-telemetry text-xs text-zinc-400 whitespace-nowrap">
-                  {formatSectorMs(lap.s1Ms)} / {formatSectorMs(lap.s2Ms)} / {formatSectorMs(lap.s3Ms)}
-                </TableCell>
-                <TableCell className="text-center">
-                  {lap.invalidatedByAdmin ? (
-                    <Badge variant="red">已作废</Badge>
-                  ) : lap.valid ? (
-                    <Badge variant="green">有效</Badge>
-                  ) : (
-                    <Badge variant="yellow">Cut ({lap.cuts})</Badge>
-                  )}
-                </TableCell>
-                <TableCell className="text-right tabular-telemetry text-xs text-zinc-400">
-                  {formatTimestamp(lap.recordedAt)}
-                </TableCell>
+        {recentLaps.length === 0 ? (
+          <EmptyState
+            icon={TrendingUp}
+            title="暂无近期跑圈"
+            description="该车手暂未记录到近期完圈成绩。"
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>TRACK</TableHead>
+                <TableHead>CAR</TableHead>
+                <TableHead className="text-right">BEST</TableHead>
+                <TableHead className="text-right">S1 / S2 / S3</TableHead>
+                <TableHead className="text-center">STATUS</TableHead>
+                <TableHead className="text-right">DATE</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {recentLaps.map((lap) => (
+                <TableRow key={lap.lapId}>
+                  <TableCell className="text-zinc-100">{lap.trackId}</TableCell>
+                  <TableCell className="text-sm text-zinc-300">{lap.carName || lap.carModel}</TableCell>
+                  <TableCell className="text-right tabular-telemetry font-semibold text-white">
+                    {formatLapMs(lap.lapMs)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-telemetry text-xs text-zinc-300 whitespace-nowrap">
+                    {formatSectorMs(lap.s1Ms)} / {formatSectorMs(lap.s2Ms)} / {formatSectorMs(lap.s3Ms)}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {lap.invalidatedByAdmin ? (
+                      <Badge variant="red">已作废</Badge>
+                    ) : lap.valid ? (
+                      <Badge variant="green">有效</Badge>
+                    ) : (
+                      <Badge variant="yellow">Cut ({lap.cuts})</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-telemetry text-xs text-zinc-400">
+                    {formatTimestamp(lap.recordedAt)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </Card>
     </div>
   );

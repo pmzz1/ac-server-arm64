@@ -106,7 +106,7 @@ export function getSectorColorClass(
   personalBestMs: number | null | undefined,
   overallBestMs: number | null | undefined
 ): string {
-  if (valueMs == null || valueMs <= 0) return "text-zinc-500";
+  if (valueMs == null || valueMs <= 0) return "text-zinc-400";
   if (overallBestMs != null && overallBestMs > 0 && valueMs <= overallBestMs) {
     return "text-[#a855f7] font-semibold";
   }

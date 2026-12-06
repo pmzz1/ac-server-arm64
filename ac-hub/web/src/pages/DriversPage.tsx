@@ -6,7 +6,8 @@ import { api } from "@/api/client";
 import { formatRelativeTime } from "@/lib/format";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Badge } from "@/components/ui/Badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { Card, CardContent, CardHeader, CardTitle, CountPill } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/FormControls";
 import {
   Table,
@@ -18,7 +19,7 @@ import {
 } from "@/components/ui/DataDisplay";
 
 export function DriversPage() {
-  useDocumentTitle("车手档案");
+  useDocumentTitle("Drivers");
   const [search, setSearch] = useState("");
   const { data: drivers = [], isLoading } = useQuery({
     queryKey: ["drivers"],
@@ -37,17 +38,12 @@ export function DriversPage() {
   }, [drivers, search]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <Users className="h-5 w-5 text-[#e10600]" />
-            <span>车手档案库</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-400">
-            点击任意车手查看 PB 纪录、uPlot 圈速进步趋势与近期会话成绩。
-          </p>
-        </div>
+        <h1 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+          <Users className="h-5 w-5 text-[#e10600]" />
+          <span>Drivers</span>
+        </h1>
 
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
@@ -61,23 +57,31 @@ export function DriversPage() {
       </div>
 
       <Card className="overflow-hidden">
-        <CardHeader className="py-2.5">
-          <CardTitle>已登记车手 ({filtered.length})</CardTitle>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Users className="size-4 text-[#e10600]" />
+            <CardTitle>Drivers</CardTitle>
+            <CountPill count={filtered.length} />
+          </div>
         </CardHeader>
         {isLoading ? (
-          <div className="py-12 text-center text-sm text-zinc-400">正在加载车手列表...</div>
+          <div className="py-12 text-center text-sm text-zinc-300">正在加载车手列表...</div>
         ) : filtered.length === 0 ? (
-          <div className="py-12 text-center text-sm text-zinc-500">未找到匹配车手</div>
+          <EmptyState
+            icon={Users}
+            title="未找到匹配车手"
+            description="尝试更换搜索关键字，或等待新车手加入服务器。"
+          />
         ) : (
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>车手</TableHead>
-                <TableHead className="text-right">总圈数</TableHead>
-                <TableHead className="text-right">有效圈</TableHead>
-                <TableHead className="text-right hidden sm:table-cell">有效率</TableHead>
-                <TableHead>主力赛道</TableHead>
-                <TableHead className="text-right">最近上线</TableHead>
+                <TableHead>DRIVER</TableHead>
+                <TableHead className="text-right">LAPS</TableHead>
+                <TableHead className="text-right">VALID</TableHead>
+                <TableHead className="text-right hidden sm:table-cell">RATE</TableHead>
+                <TableHead>TRACK</TableHead>
+                <TableHead className="text-right">LAST SEEN</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -92,7 +96,7 @@ export function DriversPage() {
                       >
                         {d.name}
                       </Link>
-                      <div className="tabular-telemetry text-[11px] text-zinc-500 truncate max-w-[180px]">
+                      <div className="tabular-telemetry text-xs text-zinc-400 truncate max-w-[180px]">
                         {d.guid}
                       </div>
                     </TableCell>
@@ -108,7 +112,7 @@ export function DriversPage() {
                     <TableCell>
                       {d.bestTrack ? <Badge variant="outline">{d.bestTrack}</Badge> : "—"}
                     </TableCell>
-                    <TableCell className="text-right text-xs text-zinc-400 whitespace-nowrap">
+                    <TableCell className="text-right text-sm text-zinc-300 whitespace-nowrap">
                       {formatRelativeTime(d.lastSeen)}
                     </TableCell>
                   </TableRow>
@@ -121,7 +125,7 @@ export function DriversPage() {
 
       {/* Mobile summary hint */}
       <Card className="sm:hidden">
-        <CardContent className="p-3 text-xs text-zinc-400">
+        <CardContent className="p-4 text-sm text-zinc-300 leading-relaxed">
           提示：表格支持左右滑动，点击车手名称即可进入个人遥测分析页。
         </CardContent>
       </Card>
