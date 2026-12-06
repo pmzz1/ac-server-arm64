@@ -57,8 +57,14 @@ export interface LiveCar {
   bestS2Ms: number | null;
   bestS3Ms: number | null;
   gapMs: number | null;
+  intervalMs: number;
   position: number;
+  positionChange: number;
   currentSector: number;
+  curS1Ms: number;
+  curS2Ms: number;
+  lastLapCuts: number;
+  miniSectors: number[];
 }
 
 export interface BestSectors {

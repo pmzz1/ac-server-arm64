@@ -40,11 +40,38 @@ export function connectLiveWs(
         const isFormula = car.carModel.includes("ferrari_f2004");
         const baseTop = isFormula ? 332 : 274;
         const speedKmh = Math.round((baseTop * (0.45 + 0.55 * sample.speedFactor)) * 10) / 10;
-        const gear = Math.max(2, Math.min(isFormula ? 7 : 6, Math.round((speedKmh / baseTop) * (isFormula ? 7 : 6))));
+        const gear = Math.max(1, Math.min(isFormula ? 7 : 6, Math.round((speedKmh / baseTop) * (isFormula ? 7 : 6))));
         const rpm = isFormula
           ? Math.round(12500 + (speedKmh / baseTop) * 6100)
           : Math.round(5200 + (speedKmh / baseTop) * 3200);
         const currentSector = nextS < 0.31 ? 1 : nextS < 0.72 ? 2 : 3;
+
+        const miniIdx = Math.min(23, Math.floor(nextS * 24));
+        const nextMini =
+          nextS < prevS
+            ? Array.from({ length: 24 }, (_, i) => (i === 0 ? 2 : 0))
+            : (car.miniSectors?.length === 24 ? [...car.miniSectors] : Array(24).fill(0)).map((v, i) => {
+                if (i > miniIdx) return 0;
+                if (v !== 0) return v;
+                return idx === 0 && i % 4 === 0 ? 3 : sample.speedFactor > 0.72 ? 2 : 1;
+              });
+
+        const curS1Ms =
+          nextS < prevS
+            ? 0
+            : currentSector >= 2 && car.curS1Ms === 0
+              ? (car.bestS1Ms || 28900) + (idx === 0 ? -40 : 120)
+              : nextS < prevS
+                ? 0
+                : car.curS1Ms;
+        const curS2Ms =
+          nextS < prevS
+            ? 0
+            : currentSector >= 3 && car.curS2Ms === 0
+              ? (car.bestS2Ms || 49100) + (idx === 1 ? -90 : 180)
+              : nextS < prevS
+                ? 0
+                : car.curS2Ms;
 
         return {
           ...car,
@@ -55,6 +82,9 @@ export function connectLiveWs(
           splinePos: nextS,
           lapsCompleted,
           currentSector,
+          curS1Ms,
+          curS2Ms,
+          miniSectors: nextMini,
         };
       });
 

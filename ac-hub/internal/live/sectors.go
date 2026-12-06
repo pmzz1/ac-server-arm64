@@ -7,6 +7,9 @@ import (
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/store"
 )
 
+// MiniSectorCount is the fixed number of mini-sectors per lap (8 per sector).
+const MiniSectorCount = 24
+
 // DefaultSectorSplits is used when no custom `sectors:<trackId>` setting is configured.
 var DefaultSectorSplits = [2]float64{1.0 / 3.0, 2.0 / 3.0}
 
@@ -17,23 +20,38 @@ type OutlineSample struct {
 	S float64
 }
 
+// MiniSectorTiming represents a single completed mini-sector duration.
+type MiniSectorTiming struct {
+	Index      int
+	DurationNs int64
+}
+
+// UpdateResult summarizes mini-sector transitions observed during a CAR_UPDATE step.
+type UpdateResult struct {
+	NewLap       bool
+	PrevLapSeg23 *MiniSectorTiming
+	Completed    []MiniSectorTiming
+}
+
 type lapTiming struct {
 	startNs     int64
 	tS1Ns       int64
 	tS2Ns       int64
+	miniCrossNs [MiniSectorCount - 1]int64
+	miniInvalid bool
 	maxSpeedKmh float64
 	points      []OutlineSample
 }
 
-// SectorTracker estimates sector times between CAR_UPDATE frames via linear interpolation.
+// SectorTracker estimates sector and mini-sector times between CAR_UPDATE frames via linear interpolation.
 type SectorTracker struct {
-	hasPrev  bool
-	sPrev    float64
-	tPrevNs  int64
+	hasPrev bool
+	sPrev   float64
+	tPrevNs int64
 
-	curr             lapTiming
-	pending          *lapTiming
-	consumedCurrLap  bool
+	curr            lapTiming
+	pending         *lapTiming
+	consumedCurrLap bool
 }
 
 func (st *SectorTracker) Reset() {
@@ -45,10 +63,48 @@ func (st *SectorTracker) Reset() {
 	st.consumedCurrLap = false
 }
 
-// OnUpdate records a CAR_UPDATE frame and interpolates line/sector crossings.
-func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float64, tNs int64, splits [2]float64, collectOutline bool) {
+// MiniSectorBoundaries returns the 23 intermediate spline boundaries dividing
+// [0, s1], [s1, s2], and [s2, 1] into 8 segments each (segment 23 ends at 1.0).
+func MiniSectorBoundaries(splits [2]float64) [MiniSectorCount - 1]float64 {
+	var b [MiniSectorCount - 1]float64
+	s1 := splits[0]
+	s2 := splits[1]
+	for i := 0; i < 8; i++ {
+		b[i] = s1 * float64(i+1) / 8.0
+	}
+	for i := 0; i < 8; i++ {
+		b[8+i] = s1 + (s2-s1)*float64(i+1)/8.0
+	}
+	for i := 0; i < 7; i++ {
+		b[16+i] = s2 + (1.0-s2)*float64(i+1)/8.0
+	}
+	return b
+}
+
+// CurrentSectorsMs returns the current lap's completed S1 and S2 durations in milliseconds (0 if not yet reached).
+func (st *SectorTracker) CurrentSectorsMs() (curS1Ms, curS2Ms int) {
+	if st.curr.startNs <= 0 || st.curr.tS1Ns <= st.curr.startNs {
+		return 0, 0
+	}
+	s1 := int(math.Round(float64(st.curr.tS1Ns-st.curr.startNs) / 1e6))
+	if s1 <= 0 {
+		return 0, 0
+	}
+	curS1Ms = s1
+	if st.curr.tS2Ns > st.curr.tS1Ns {
+		s2 := int(math.Round(float64(st.curr.tS2Ns-st.curr.tS1Ns) / 1e6))
+		if s2 > 0 {
+			curS2Ms = s2
+		}
+	}
+	return curS1Ms, curS2Ms
+}
+
+// OnUpdate records a CAR_UPDATE frame and interpolates line, sector, and mini-sector crossings.
+func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float64, tNs int64, splits [2]float64, collectOutline bool) UpdateResult {
+	var res UpdateResult
 	if math.IsNaN(splinePos) || math.IsInf(splinePos, 0) {
-		return
+		return res
 	}
 	if splinePos < 0 {
 		splinePos = 0
@@ -67,13 +123,14 @@ func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float6
 		if collectOutline && st.curr.startNs > 0 {
 			st.curr.points = append(st.curr.points, OutlineSample{X: posX, Z: posZ, S: splinePos})
 		}
-		return
+		return res
 	}
 
 	if tNs > st.tPrevNs {
 		sPrev := st.sPrev
 		tPrev := st.tPrevNs
 		dt := float64(tNs - tPrev)
+		boundaries := MiniSectorBoundaries(splits)
 
 		// Finish line crossing: sPrev > 0.9 && sCurr < 0.1
 		if sPrev > 0.9 && splinePos < 0.1 {
@@ -86,6 +143,15 @@ func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float6
 				lapStartNs = tNs
 			}
 
+			// Close segment 23 for the finishing lap before resetting to the new lap.
+			if st.curr.startNs > 0 && !st.curr.miniInvalid && st.curr.miniCrossNs[MiniSectorCount-2] > 0 && lapStartNs > st.curr.miniCrossNs[MiniSectorCount-2] {
+				dur := lapStartNs - st.curr.miniCrossNs[MiniSectorCount-2]
+				res.PrevLapSeg23 = &MiniSectorTiming{
+					Index:      MiniSectorCount - 1,
+					DurationNs: dur,
+				}
+			}
+
 			if !st.consumedCurrLap && st.curr.startNs > 0 {
 				cp := st.curr
 				st.pending = &cp
@@ -95,11 +161,40 @@ func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float6
 				startNs:     lapStartNs,
 				maxSpeedKmh: speedKmh,
 			}
+			res.NewLap = true
+
 			if collectOutline {
 				st.curr.points = make([]OutlineSample, 0, 256)
 				st.curr.points = append(st.curr.points, OutlineSample{X: posX, Z: posZ, S: splinePos})
 			}
+
+			// If the post-line splinePos already crossed early mini-sector boundaries of the new lap, interpolate from lapStartNs.
+			if splinePos > 0 && tNs > lapStartNs {
+				remDt := float64(tNs - lapStartNs)
+				for k := 0; k < MiniSectorCount-1; k++ {
+					if boundaries[k] <= splinePos {
+						frac := boundaries[k] / splinePos
+						tCross := lapStartNs + int64(math.Round(frac*remDt))
+						st.curr.miniCrossNs[k] = tCross
+						prevT := lapStartNs
+						if k > 0 {
+							prevT = st.curr.miniCrossNs[k-1]
+						}
+						if prevT > 0 && tCross > prevT {
+							res.Completed = append(res.Completed, MiniSectorTiming{
+								Index:      k,
+								DurationNs: tCross - prevT,
+							})
+						}
+					}
+				}
+			}
 		} else {
+			// Anomaly protection: mid-lap backward jump (>0.02) or forward teleport (>0.5) invalidates mini-sectors for this lap.
+			if splinePos < sPrev-0.02 || splinePos-sPrev > 0.5 {
+				st.curr.miniInvalid = true
+			}
+
 			// Guard against teleport/reset jumps when checking forward split crossings.
 			if splinePos >= sPrev && (splinePos-sPrev) < 0.5 {
 				split1 := splits[0]
@@ -111,6 +206,26 @@ func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float6
 				if st.curr.tS2Ns == 0 && sPrev < split2 && splinePos >= split2 {
 					frac := (split2 - sPrev) / (splinePos - sPrev)
 					st.curr.tS2Ns = tPrev + int64(math.Round(frac*dt))
+				}
+
+				if st.curr.startNs > 0 && !st.curr.miniInvalid {
+					for k := 0; k < MiniSectorCount-1; k++ {
+						if st.curr.miniCrossNs[k] == 0 && sPrev < boundaries[k] && splinePos >= boundaries[k] {
+							frac := (boundaries[k] - sPrev) / (splinePos - sPrev)
+							tCross := tPrev + int64(math.Round(frac*dt))
+							st.curr.miniCrossNs[k] = tCross
+							prevT := st.curr.startNs
+							if k > 0 {
+								prevT = st.curr.miniCrossNs[k-1]
+							}
+							if prevT > 0 && tCross > prevT {
+								res.Completed = append(res.Completed, MiniSectorTiming{
+									Index:      k,
+									DurationNs: tCross - prevT,
+								})
+							}
+						}
+					}
 				}
 			}
 			if speedKmh > st.curr.maxSpeedKmh {
@@ -124,6 +239,7 @@ func (st *SectorTracker) OnUpdate(splinePos float64, posX, posZ, speedKmh float6
 
 	st.sPrev = splinePos
 	st.tPrevNs = tNs
+	return res
 }
 
 // SectorResult holds the resolved sector breakdown and telemetry summary for a completed lap.

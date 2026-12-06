@@ -11,11 +11,12 @@ export function formatLapMs(ms: number | null | undefined): string {
 }
 
 export function formatSectorMs(ms: number | null | undefined): string {
-  if (ms == null || ms <= 0 || !Number.isFinite(ms)) return "—";
-  const totalMs = Math.round(ms);
-  const seconds = Math.floor(totalMs / 1000);
-  const millis = totalMs % 1000;
-  return `${seconds}.${String(millis).padStart(3, "0")}`;
+  return formatLapMs(ms);
+}
+
+export function formatIntervalSeconds(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return "—";
+  return `+${(ms / 1000).toFixed(3)}`;
 }
 
 export function formatGapMs(ms: number | null | undefined): string {
@@ -95,9 +96,9 @@ export function sessionTypeShort(type: number): string {
 }
 
 export function formatGear(gear: number): string {
-  if (gear <= 0) return "R";
-  if (gear === 1) return "N";
-  return String(gear - 1);
+  if (gear < 0) return "R";
+  if (gear === 0) return "N";
+  return String(gear);
 }
 
 export function getSectorColorClass(

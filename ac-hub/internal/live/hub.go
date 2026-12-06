@@ -73,9 +73,15 @@ type LiveCar struct {
 	BestS1Ms      int     `json:"bestS1Ms"`
 	BestS2Ms      int     `json:"bestS2Ms"`
 	BestS3Ms      int     `json:"bestS3Ms"`
-	GapMs         int     `json:"gapMs"`
-	Position      int     `json:"position"`
-	CurrentSector int     `json:"currentSector"`
+	GapMs          int     `json:"gapMs"`
+	IntervalMs     int     `json:"intervalMs"`
+	Position       int     `json:"position"`
+	PositionChange int     `json:"positionChange"`
+	CurrentSector  int     `json:"currentSector"`
+	CurS1Ms        int     `json:"curS1Ms"`
+	CurS2Ms        int     `json:"curS2Ms"`
+	LastLapCuts    int     `json:"lastLapCuts"`
+	MiniSectors    []int   `json:"miniSectors"`
 }
 
 type BestSectors struct {
@@ -158,17 +164,20 @@ type Hub struct {
 	udp      *acudp.Client
 	logger   *slog.Logger
 
-	mu             sync.RWMutex
-	session        SessionState
-	maxClients     int
-	splits         [2]float64
-	hasTrackVisual bool
-	cars           map[uint8]*carRuntime
-	bestSectors    BestSectors
-	chat           []ChatMessage
-	events         []LiveEvent
-	dirtyCars      bool
-	carNameCache   map[string]string
+	mu                sync.RWMutex
+	session           SessionState
+	maxClients        int
+	splits            [2]float64
+	hasTrackVisual    bool
+	cars              map[uint8]*carRuntime
+	bestSectors       BestSectors
+	startPositions    map[string]int
+	sessionMiniBestNs [MiniSectorCount]int64
+	driverMiniBestNs  map[string]*[MiniSectorCount]int64
+	chat              []ChatMessage
+	events            []LiveEvent
+	dirtyCars         bool
+	carNameCache      map[string]string
 
 	subMu       sync.RWMutex
 	subscribers map[chan WSMessage]struct{}
@@ -184,9 +193,11 @@ func NewHub(cfg *config.Config, st *store.Store, notifier *notify.Dispatcher, ud
 		notifier:     notifier,
 		udp:          udp,
 		logger:       logger,
-		splits:       DefaultSectorSplits,
-		cars:         make(map[uint8]*carRuntime),
-		chat:         make([]ChatMessage, 0, maxChatLog),
+		splits:           DefaultSectorSplits,
+		cars:             make(map[uint8]*carRuntime),
+		startPositions:   make(map[string]int),
+		driverMiniBestNs: make(map[string]*[MiniSectorCount]int64),
+		chat:             make([]ChatMessage, 0, maxChatLog),
 		events:       make([]LiveEvent, 0, maxEventsLog),
 		carNameCache: make(map[string]string),
 		subscribers:  make(map[chan WSMessage]struct{}),
@@ -324,8 +335,8 @@ func (h *Hub) ServerInfo() ServerInfo {
 }
 
 func (h *Hub) Snapshot() LiveSnapshot {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 
 	chatCopy := make([]ChatMessage, len(h.chat))
 	copy(chatCopy, h.chat)
@@ -395,6 +406,9 @@ func (h *Hub) handleSession(p *acudp.SessionPacket, recvTime time.Time) {
 		}
 		h.session.ID = uuid.NewString()
 		h.bestSectors = BestSectors{}
+		h.startPositions = make(map[string]int)
+		h.sessionMiniBestNs = [MiniSectorCount]int64{}
+		h.driverMiniBestNs = make(map[string]*[MiniSectorCount]int64)
 		for _, rt := range h.cars {
 			rt.car.LapsCompleted = 0
 			rt.car.BestLapMs = 0
@@ -406,6 +420,12 @@ func (h *Hub) handleSession(p *acudp.SessionPacket, recvTime time.Time) {
 			rt.car.BestS2Ms = 0
 			rt.car.BestS3Ms = 0
 			rt.car.GapMs = 0
+			rt.car.IntervalMs = 0
+			rt.car.PositionChange = 0
+			rt.car.CurS1Ms = 0
+			rt.car.CurS2Ms = 0
+			rt.car.LastLapCuts = 0
+			rt.car.MiniSectors = make([]int, MiniSectorCount)
 			rt.raceMs = 0
 			rt.tracker.Reset()
 		}
@@ -478,8 +498,12 @@ func (h *Hub) handleConnection(p *acudp.ConnectionPacket, recvTime time.Time) {
 	}
 	if !isConnect {
 		rt.tracker.Reset()
+		rt.car.CurS1Ms = 0
+		rt.car.CurS2Ms = 0
+		rt.car.MiniSectors = make([]int, MiniSectorCount)
 	}
-	carCopy := rt.car
+	h.sortedCarsLocked()
+	carCopy := copyLiveCar(rt.car)
 
 	evType := "connect"
 	evText := carCopy.DriverName + " 加入服务器"
@@ -523,7 +547,11 @@ func (h *Hub) handleCarInfo(p *acudp.CarInfoPacket, recvTime time.Time) {
 	}
 	if !p.IsConnected {
 		rt.tracker.Reset()
+		rt.car.CurS1Ms = 0
+		rt.car.CurS2Ms = 0
+		rt.car.MiniSectors = make([]int, MiniSectorCount)
 	}
+	h.sortedCarsLocked()
 	h.dirtyCars = true
 	h.mu.Unlock()
 }
@@ -544,7 +572,7 @@ func (h *Hub) handleCarUpdate(p *acudp.CarUpdatePacket, recvTime time.Time) {
 	rt.car.SplinePos = float64(p.SplinePos)
 	rt.car.CurrentSector = SectorForSpline(float64(p.SplinePos), h.splits)
 
-	rt.tracker.OnUpdate(
+	upd := rt.tracker.OnUpdate(
 		float64(p.SplinePos),
 		float64(p.Pos[0]),
 		float64(p.Pos[2]),
@@ -553,6 +581,22 @@ func (h *Hub) handleCarUpdate(p *acudp.CarUpdatePacket, recvTime time.Time) {
 		h.splits,
 		!h.hasTrackVisual,
 	)
+	rt.car.CurS1Ms, rt.car.CurS2Ms = rt.tracker.CurrentSectorsMs()
+	key := carPositionKey(rt.car)
+	if upd.PrevLapSeg23 != nil {
+		h.scoreMiniSectorLocked(key, upd.PrevLapSeg23.Index, upd.PrevLapSeg23.DurationNs)
+	}
+	if upd.NewLap {
+		rt.car.MiniSectors = make([]int, MiniSectorCount)
+	}
+	if len(rt.car.MiniSectors) != MiniSectorCount {
+		rt.car.MiniSectors = make([]int, MiniSectorCount)
+	}
+	for _, seg := range upd.Completed {
+		if seg.Index >= 0 && seg.Index < MiniSectorCount {
+			rt.car.MiniSectors[seg.Index] = h.scoreMiniSectorLocked(key, seg.Index, seg.DurationNs)
+		}
+	}
 	h.dirtyCars = true
 	h.mu.Unlock()
 }
@@ -572,6 +616,8 @@ func (h *Hub) handleLapCompleted(p *acudp.LapCompletedPacket, recvTime time.Time
 	secRes := rt.tracker.OnLapCompleted(lapMs)
 	rt.car.LapsCompleted++
 	rt.car.LastLapMs = lapMs
+	rt.car.LastLapCuts = int(p.Cuts)
+	rt.car.CurS1Ms, rt.car.CurS2Ms = rt.tracker.CurrentSectorsMs()
 	if secRes.S1Ms != nil && secRes.S2Ms != nil && secRes.S3Ms != nil {
 		rt.car.LastS1Ms = *secRes.S1Ms
 		rt.car.LastS2Ms = *secRes.S2Ms
@@ -610,6 +656,7 @@ func (h *Hub) handleLapCompleted(p *acudp.LapCompletedPacket, recvTime time.Time
 		other.raceMs = entry.Time
 	}
 	h.session.Grip = grip
+	h.sortedCarsLocked()
 
 	driverGuid := rt.car.DriverGuid
 	driverName := rt.car.DriverName
@@ -834,11 +881,53 @@ func (h *Hub) ensureCarLocked(carID uint8) *carRuntime {
 			car: LiveCar{
 				CarID:         carID,
 				CurrentSector: 1,
+				MiniSectors:   make([]int, MiniSectorCount),
 			},
 		}
 		h.cars[carID] = rt
 	}
 	return rt
+}
+
+func carPositionKey(c LiveCar) string {
+	if c.DriverGuid != "" {
+		return "guid:" + c.DriverGuid
+	}
+	return "car:" + strconv.Itoa(int(c.CarID))
+}
+
+func copyLiveCar(c LiveCar) LiveCar {
+	ms := make([]int, MiniSectorCount)
+	copy(ms, c.MiniSectors)
+	c.MiniSectors = ms
+	return c
+}
+
+func (h *Hub) scoreMiniSectorLocked(key string, index int, durNs int64) int {
+	if index < 0 || index >= MiniSectorCount || durNs <= 0 {
+		return 0
+	}
+	pb := h.driverMiniBestNs[key]
+	if pb == nil {
+		pb = &[MiniSectorCount]int64{}
+		h.driverMiniBestNs[key] = pb
+	}
+
+	isSessionBest := h.sessionMiniBestNs[index] == 0 || durNs < h.sessionMiniBestNs[index]
+	isPersonalBest := pb[index] == 0 || durNs < pb[index]
+
+	if isSessionBest {
+		h.sessionMiniBestNs[index] = durNs
+		if isPersonalBest {
+			pb[index] = durNs
+		}
+		return 3
+	}
+	if isPersonalBest {
+		pb[index] = durNs
+		return 2
+	}
+	return 1
 }
 
 func (h *Hub) appendEventLocked(ev LiveEvent) {
@@ -887,7 +976,7 @@ func (h *Hub) sortedCarsLocked() []LiveCar {
 		leaderBest = list[0].car.BestLapMs
 	}
 	for i, rt := range list {
-		c := rt.car
+		c := copyLiveCar(rt.car)
 		c.Position = i + 1
 		if !isRace && leaderBest > 0 && c.BestLapMs > 0 {
 			c.GapMs = c.BestLapMs - leaderBest
@@ -896,6 +985,27 @@ func (h *Hub) sortedCarsLocked() []LiveCar {
 		} else {
 			c.GapMs = 0
 		}
+		if i > 0 {
+			prev := list[i-1]
+			if !isRace && prev.car.BestLapMs > 0 && c.BestLapMs > 0 {
+				c.IntervalMs = c.BestLapMs - prev.car.BestLapMs
+			} else if isRace && prev.raceMs > 0 && rt.raceMs > prev.raceMs {
+				c.IntervalMs = int(rt.raceMs - prev.raceMs)
+			} else {
+				c.IntervalMs = 0
+			}
+		} else {
+			c.IntervalMs = 0
+		}
+
+		key := carPositionKey(c)
+		startPos, exists := h.startPositions[key]
+		if !exists {
+			startPos = c.Position
+			h.startPositions[key] = startPos
+		}
+		c.PositionChange = startPos - c.Position
+
 		out[i] = c
 	}
 	return out

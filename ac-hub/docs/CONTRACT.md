@@ -229,8 +229,14 @@ CREATE TABLE IF NOT EXISTS settings (
         "bestS2Ms": 48700,
         "bestS3Ms": 37820,
         "gapMs": 0,
+        "intervalMs": 0,
         "position": 1,
-        "currentSector": 2
+        "positionChange": 0,
+        "currentSector": 2,
+        "curS1Ms": 32050,
+        "curS2Ms": 0,
+        "lastLapCuts": 0,
+        "miniSectors": [3, 2, 1, 2, 3, 2, 1, 2, 3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
       }
     ],
     "bestSectors": {"s1Ms": 31900, "s2Ms": 48700, "s3Ms": 37820},
