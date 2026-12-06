@@ -856,9 +856,80 @@ func (m *Manager) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		full.EntryList = []EntryListItem{}
 	}
 
+	if err := m.validateServerFullConfig(full); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	if err := m.writeServerFullConfig(full); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, full)
+}
+
+func (m *Manager) validateServerFullConfig(full ServerFullConfig) error {
+	if len(full.Server.Cars) == 0 {
+		return fmt.Errorf("可选车型列表不能为空")
+	}
+	carSet := make(map[string]bool, len(full.Server.Cars))
+	for _, c := range full.Server.Cars {
+		if strings.TrimSpace(c) == "" {
+			return fmt.Errorf("可选车型列表包含空车型名称")
+		}
+		carSet[c] = true
+	}
+
+	if full.Server.MaxClients <= 0 {
+		return fmt.Errorf("最大人数 (maxClients) 必须大于 0")
+	}
+	if len(full.EntryList) == 0 {
+		return fmt.Errorf("Entry List 不能为空")
+	}
+
+	for i, item := range full.EntryList {
+		if strings.TrimSpace(item.Model) == "" {
+			return fmt.Errorf("Entry List 第 %d 项的车型不能为空", i+1)
+		}
+		if !carSet[item.Model] {
+			return fmt.Errorf("Entry List 第 %d 项的车型 %q 未在可选车型列表中", i+1, item.Model)
+		}
+	}
+
+	contentDir := filepath.Join(m.cfg.ACServerDir, "content")
+	if !dirExists(contentDir) {
+		return nil
+	}
+
+	trackLabel := full.Server.Track
+	if full.Server.ConfigTrack != "" {
+		trackLabel = fmt.Sprintf("%s (布局 %s)", full.Server.Track, full.Server.ConfigTrack)
+	}
+	if full.Server.Track == "" {
+		return fmt.Errorf("赛道不能为空")
+	}
+
+	tracks := scanTracks(filepath.Join(contentDir, "tracks"))
+	var matchedTrack *contentTrack
+	for i := range tracks {
+		if tracks[i].Track == full.Server.Track && tracks[i].Layout == full.Server.ConfigTrack {
+			matchedTrack = &tracks[i]
+			break
+		}
+	}
+	if matchedTrack == nil || !matchedTrack.Ready {
+		return fmt.Errorf("赛道 %s 缺少服务端数据，无法启动", trackLabel)
+	}
+
+	carsDir := filepath.Join(contentDir, "cars")
+	for _, model := range full.Server.Cars {
+		if !isSafePathSegment(model) {
+			return fmt.Errorf("车型 %q 名称不合法", model)
+		}
+		if !dirExists(filepath.Join(carsDir, model)) {
+			return fmt.Errorf("车型 %q 在 content/cars 中不存在", model)
+		}
+	}
+
+	return nil
 }

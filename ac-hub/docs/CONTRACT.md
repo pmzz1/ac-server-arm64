@@ -395,7 +395,7 @@ CREATE TABLE IF NOT EXISTS settings (
   - `POST /api/admin/chat`: `{"carId": null, "message": "..."}` (`carId` 为 null/负数时广播)
   - `POST /api/admin/kick`: `{"carId": 0}`
 - 内容管理与分块上传（每块 <=32MB）：
-  - `GET /api/admin/content`: `{"cars":[{"model":"...","name":"...","brand":"...","skins":["..."]}],"tracks":[{"id":"...","track":"...","layout":"...","name":"...","lengthM":7004,"hasMap":false}]}`
+  - `GET /api/admin/content`: `{"cars":[{"model":"...","name":"...","brand":"...","skins":["..."],"hasDataAcd":true}],"tracks":[{"id":"...","track":"...","layout":"...","name":"...","lengthM":7004,"hasMap":false,"ready":true}]}`
   - `POST /api/admin/content/upload/init`: `{"filename":"...","size":123456,"kind":"auto|car|track"}` -> `{"uploadId":"...","chunkSize":33554432}`
   - `POST /api/admin/content/upload/chunk?uploadId=...&index=0`: Raw body 或 multipart `chunk` 字段 -> `{"receivedBytes":...}`
   - `POST /api/admin/content/upload/complete`: `{"uploadId":"..."}` -> `{"kind":"car|track","installed":["..."]}`

@@ -514,6 +514,7 @@ EnableLegacyPluginInterface: false
 	loaded.Sessions.Qualify = SessionEntryConfig{Enabled: true, Name: "Quali", Time: 15, IsOpen: 1}
 	loaded.Sessions.Race = SessionEntryConfig{Enabled: true, Name: "Race", Laps: 12, IsOpen: 1, WaitTime: 60}
 	loaded.Weather = append(loaded.Weather, WeatherConfig{Graphics: "4_mid_clear", BaseTemperatureAmbient: 24, BaseTemperatureRoad: 30})
+	loaded.EntryList[0].Model = "ks_ferrari_488_gt3"
 	loaded.EntryList = append(loaded.EntryList, EntryListItem{CarID: 1, Model: "ks_lamborghini_huracan_gt3", GUID: "90000008000000002"})
 	loaded.ExtraCfg.EnableRealTime = true
 	loaded.ExtraCfg.ServerDescription = "Clean Racing"
@@ -672,6 +673,8 @@ func TestPresetsImportCRUDAndApply409(t *testing.T) {
 	// Create, Update, Delete preset.
 	cfg := defaultServerFullConfig()
 	cfg.Server.Track = "mugello"
+	cfg.Server.Cars = []string{"ks_ferrari_f2004"}
+	cfg.EntryList = []EntryListItem{{CarID: 0, Model: "ks_ferrari_f2004"}}
 	createRec := doReq(t, env.router, http.MethodPost, "/api/admin/presets", presetUpsertRequest{
 		Name:   "GT3 Mugello",
 		Config: cfg,
@@ -778,9 +781,10 @@ func TestContentScanChunkUploadZipSlipAndDelete(t *testing.T) {
 
 	// Also upload a multi-layout track zip using multipart chunk.
 	trackZip := buildTestZip(t, map[string]string{
+		"monza/models_gp.ini":       "[MODEL_0]\nFILE=monza.kn5\n",
+		"monza/gp/data/surfaces.ini": "[SURFACE_0]\nKEY=ASPHALT\n",
 		"monza/gp/ui/ui_track.json": `{"name":"Monza GP","length":"5793 m"}`,
 		"monza/gp/map.png":          "png",
-		"monza/models.ini":          "[MODEL_0]\nFILE=monza.kn5\n",
 	})
 	initTrack := doReq(t, env.router, http.MethodPost, "/api/admin/content/upload/init", map[string]any{
 		"filename": "monza.zip",
@@ -821,10 +825,10 @@ func TestContentScanChunkUploadZipSlipAndDelete(t *testing.T) {
 	}
 	var scanned contentResponse
 	_ = json.Unmarshal(scanRec.Body.Bytes(), &scanned)
-	if len(scanned.Cars) != 1 || scanned.Cars[0].Model != "ks_ferrari_f2004" || len(scanned.Cars[0].Skins) != 1 {
+	if len(scanned.Cars) != 1 || scanned.Cars[0].Model != "ks_ferrari_f2004" || len(scanned.Cars[0].Skins) != 1 || !scanned.Cars[0].HasDataAcd {
 		t.Fatalf("unexpected scanned cars: %+v", scanned.Cars)
 	}
-	if len(scanned.Tracks) != 1 || scanned.Tracks[0].ID != "monza|gp" || scanned.Tracks[0].LengthM != 5793 || !scanned.Tracks[0].HasMap {
+	if len(scanned.Tracks) != 1 || scanned.Tracks[0].ID != "monza|gp" || scanned.Tracks[0].LengthM != 5793 || !scanned.Tracks[0].HasMap || !scanned.Tracks[0].Ready {
 		t.Fatalf("unexpected scanned tracks: %+v", scanned.Tracks)
 	}
 
@@ -866,6 +870,191 @@ func TestContentScanChunkUploadZipSlipAndDelete(t *testing.T) {
 	delCar := doReq(t, env.router, http.MethodDelete, "/api/admin/content/car/ks_ferrari_f2004", nil, cookie, true)
 	if delCar.Code != http.StatusOK {
 		t.Fatalf("expected 200 on delete car, got %d", delCar.Code)
+	}
+}
+
+func TestTrackAndCarScanReadiness(t *testing.T) {
+	env := setupTestEnv(t, false)
+	cookie := loginWith(t, env.router, "admin", env.logCap.attrs["password"])
+
+	tracksDir := filepath.Join(env.cfg.ACServerDir, "content", "tracks")
+	carsDir := filepath.Join(env.cfg.ACServerDir, "content", "cars")
+
+	// ks_silverstone: gp & national layouts via models_<layout>.ini + <layout>/data/surfaces.ini
+	for _, layout := range []string{"gp", "national"} {
+		if err := os.MkdirAll(filepath.Join(tracksDir, "ks_silverstone", layout, "data"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tracksDir, "ks_silverstone", "models_"+layout+".ini"), []byte("[MODEL_0]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tracksDir, "ks_silverstone", layout, "data", "surfaces.ini"), []byte("[SURFACE_0]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Non-layout directory that has a data/ folder inside (should NOT be treated as layout if in exclusion list; also create 'ui' & 'skins')
+	for _, excluded := range []string{"ui", "skins", "extension", "textures"} {
+		_ = os.MkdirAll(filepath.Join(tracksDir, "ks_silverstone", excluded, "data"), 0o755)
+	}
+
+	// spa: single default layout via models.ini + data/surfaces.ini
+	if err := os.MkdirAll(filepath.Join(tracksDir, "spa", "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tracksDir, "spa", "models.ini"), []byte("[MODEL_0]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tracksDir, "spa", "data", "surfaces.ini"), []byte("[SURFACE_0]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// ks_brands_hatch: empty track folder -> ready=false
+	if err := os.MkdirAll(filepath.Join(tracksDir, "ks_brands_hatch"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cars: one with data.acd, one without data.acd
+	if err := os.MkdirAll(filepath.Join(carsDir, "car_with_acd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(carsDir, "car_with_acd", "data.acd"), []byte("acd"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(carsDir, "car_without_acd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := doReq(t, env.router, http.MethodGet, "/api/admin/content", nil, cookie, false)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/content status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp contentResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+
+	trackByID := make(map[string]contentTrack)
+	for _, tr := range resp.Tracks {
+		trackByID[tr.ID] = tr
+	}
+	if len(trackByID) != 4 {
+		t.Fatalf("expected 4 track items, got %d: %+v", len(resp.Tracks), resp.Tracks)
+	}
+	for _, id := range []string{"ks_silverstone|gp", "ks_silverstone|national", "spa"} {
+		tr, ok := trackByID[id]
+		if !ok || !tr.Ready {
+			t.Fatalf("expected track %s with ready=true, got %+v (ok=%v)", id, tr, ok)
+		}
+	}
+	bh, ok := trackByID["ks_brands_hatch"]
+	if !ok || bh.Ready || bh.Layout != "" {
+		t.Fatalf("expected ks_brands_hatch layout='' ready=false, got %+v (ok=%v)", bh, ok)
+	}
+
+	carByModel := make(map[string]contentCar)
+	for _, c := range resp.Cars {
+		carByModel[c.Model] = c
+	}
+	if !carByModel["car_with_acd"].HasDataAcd {
+		t.Fatalf("expected car_with_acd HasDataAcd=true")
+	}
+	if carByModel["car_without_acd"].HasDataAcd {
+		t.Fatalf("expected car_without_acd HasDataAcd=false")
+	}
+}
+
+func TestValidateServerFullConfigAndNoWriteOnError(t *testing.T) {
+	env := setupTestEnv(t, false)
+	cookie := loginWith(t, env.router, "admin", env.logCap.attrs["password"])
+
+	tracksDir := filepath.Join(env.cfg.ACServerDir, "content", "tracks")
+	carsDir := filepath.Join(env.cfg.ACServerDir, "content", "cars")
+	if err := os.MkdirAll(filepath.Join(tracksDir, "spa", "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tracksDir, "spa", "data", "surfaces.ini"), []byte("[SURFACE_0]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(tracksDir, "ks_brands_hatch"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(carsDir, "ks_ferrari_f2004"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed an initial server_cfg.ini so we can verify rejected PUTs never touch it.
+	cfgPath := filepath.Join(env.cfg.ACServerDir, "cfg", "server_cfg.ini")
+	seedContent := []byte("[SERVER]\nNAME=Seeded\nTRACK=spa\n")
+	if err := os.WriteFile(cfgPath, seedContent, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-10 * time.Minute)
+	_ = os.Chtimes(cfgPath, oldTime, oldTime)
+	statBefore, err := os.Stat(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertUnchanged := func(t *testing.T) {
+		t.Helper()
+		statAfter, err := os.Stat(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !statAfter.ModTime().Equal(statBefore.ModTime()) {
+			t.Fatalf("expected cfg file modtime unchanged on validation error")
+		}
+		gotBytes, _ := os.ReadFile(cfgPath)
+		if !bytes.Equal(gotBytes, seedContent) {
+			t.Fatalf("expected cfg file content unchanged on validation error")
+		}
+	}
+
+	// 1. EntryList model not in Server.Cars -> 400 and no file write.
+	badEntry := defaultServerFullConfig()
+	badEntry.Server.Track = "spa"
+	badEntry.Server.Cars = []string{"ks_ferrari_f2004"}
+	badEntry.EntryList = []EntryListItem{{CarID: 0, Model: "other_car"}}
+	rec1 := doReq(t, env.router, http.MethodPut, "/api/admin/config", badEntry, cookie, true)
+	if rec1.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when entryList model not in cars, got %d body=%s", rec1.Code, rec1.Body.String())
+	}
+	assertUnchanged(t)
+
+	// 2. Track with ready=false -> 400 and no file write.
+	badTrack := defaultServerFullConfig()
+	badTrack.Server.Track = "ks_brands_hatch"
+	badTrack.Server.Cars = []string{"ks_ferrari_f2004"}
+	badTrack.EntryList = []EntryListItem{{CarID: 0, Model: "ks_ferrari_f2004"}}
+	rec2 := doReq(t, env.router, http.MethodPut, "/api/admin/config", badTrack, cookie, true)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when track ready=false, got %d body=%s", rec2.Code, rec2.Body.String())
+	}
+	assertUnchanged(t)
+
+	// 3. Nonexistent car directory -> 400 and no file write.
+	badCar := defaultServerFullConfig()
+	badCar.Server.Track = "spa"
+	badCar.Server.Cars = []string{"missing_car"}
+	badCar.EntryList = []EntryListItem{{CarID: 0, Model: "missing_car"}}
+	rec3 := doReq(t, env.router, http.MethodPut, "/api/admin/config", badCar, cookie, true)
+	if rec3.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when car missing from content/cars, got %d body=%s", rec3.Code, rec3.Body.String())
+	}
+	assertUnchanged(t)
+
+	// 4. maxClients=18 with len(entryList)=5 (valid track & cars) -> 200 OK.
+	validCfg := defaultServerFullConfig()
+	validCfg.Server.Track = "spa"
+	validCfg.Server.MaxClients = 18
+	validCfg.Server.Cars = []string{"ks_ferrari_f2004"}
+	validCfg.EntryList = make([]EntryListItem, 5)
+	for i := range validCfg.EntryList {
+		validCfg.EntryList[i] = EntryListItem{CarID: i, Model: "ks_ferrari_f2004"}
+	}
+	rec4 := doReq(t, env.router, http.MethodPut, "/api/admin/config", validCfg, cookie, true)
+	if rec4.Code != http.StatusOK {
+		t.Fatalf("expected 200 with maxClients=18 and 5 entryList items, got %d body=%s", rec4.Code, rec4.Body.String())
 	}
 }
 

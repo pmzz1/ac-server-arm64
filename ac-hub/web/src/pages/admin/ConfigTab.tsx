@@ -1,13 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkPlus, Check, Plus, Save, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  Plus,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { api } from "@/api/client";
-import type { ServerFullConfig, ServerSessionBlock, ServerWeatherItem } from "@/api/types";
+import type {
+  ContentTrack,
+  ServerFullConfig,
+  ServerSessionBlock,
+  ServerWeatherItem,
+} from "@/api/types";
+import { cn } from "@/lib/cn";
+import {
+  generateEntryList,
+  getDisplayContentName,
+  prettyContentName,
+} from "@/lib/contentFormat";
 import { formatTimestamp } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Input, Switch, Textarea } from "@/components/ui/FormControls";
+import { Input, Select, Switch, Textarea } from "@/components/ui/FormControls";
+
+const STANDARD_TYRES = ["SS", "S", "M", "H", "SH", "SM", "ST", "SV", "HR", "I", "W"] as const;
+
+const SUN_TIME_OPTIONS = Array.from({ length: 21 }, (_, idx) => {
+  const hour = 8 + idx * 0.5;
+  const hh = String(Math.floor(hour)).padStart(2, "0");
+  const mm = hour % 1 === 0 ? "00" : "30";
+  const angle = Math.round(16 * (hour - 13));
+  return { label: `${hh}:${mm}`, angle };
+});
+
+const WEATHER_PRESETS = [
+  { id: "1_heavy_fog", label: "大雾" },
+  { id: "2_light_fog", label: "轻雾" },
+  { id: "3_clear", label: "晴朗" },
+  { id: "4_mid_clear", label: "少云" },
+  { id: "5_light_clouds", label: "多云" },
+  { id: "6_mid_clouds", label: "阴云" },
+  { id: "7_heavy_clouds", label: "重阴" },
+] as const;
+
+const STANDARD_WEATHER_IDS = new Set<string>(WEATHER_PRESETS.map((w) => w.id));
+const STANDARD_TYRE_SET = new Set<string>(STANDARD_TYRES);
+
+interface TrackGroup {
+  track: string;
+  displayName: string;
+  layouts: ContentTrack[];
+  allUnready: boolean;
+}
 
 export function ConfigTab({ managed }: { managed: boolean }) {
   const queryClient = useQueryClient();
@@ -19,78 +72,146 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     queryKey: ["admin-presets"],
     queryFn: api.getPresets,
   });
+  const { data: content } = useQuery({
+    queryKey: ["admin-content"],
+    queryFn: api.getContent,
+  });
 
   const [cfg, setCfg] = useState<ServerFullConfig | null>(null);
-  const [carsText, setCarsText] = useState("");
   const [presetName, setPresetName] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [trackDropdownOpen, setTrackDropdownOpen] = useState(false);
+  const [trackSearch, setTrackSearch] = useState("");
+  const [carSearch, setCarSearch] = useState("");
+  const [customTyreInput, setCustomTyreInput] = useState("");
+  const [customWeatherIdx, setCustomWeatherIdx] = useState<Record<number, boolean>>({});
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+    canAutoFixEntryList?: boolean;
+  } | null>(null);
+
+  const trackDropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (remoteCfg) {
       setCfg(structuredClone(remoteCfg));
-      setCarsText((remoteCfg.server.cars || []).join(", "));
+      const tokens = (remoteCfg.server.legalTyres || "")
+        .split(";")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const customTokens = tokens.filter((t) => !STANDARD_TYRE_SET.has(t));
+      setCustomTyreInput(customTokens.join(";"));
+      setCustomWeatherIdx({});
     }
   }, [remoteCfg]);
 
-  const notify = (ok: boolean, text: string) => {
-    setMsg({ ok, text });
-    window.setTimeout(() => setMsg(null), 4500);
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (trackDropdownRef.current && !trackDropdownRef.current.contains(e.target as Node)) {
+        setTrackDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Group scanned tracks by track folder name
+  const trackGroups = useMemo<TrackGroup[]>(() => {
+    const map = new Map<string, ContentTrack[]>();
+    for (const item of content?.tracks ?? []) {
+      const list = map.get(item.track) ?? [];
+      list.push(item);
+      map.set(item.track, list);
+    }
+    const groups: TrackGroup[] = [];
+    for (const [track, layouts] of map.entries()) {
+      const isSingleDefault = layouts.length === 1 && !layouts[0].layout;
+      const displayName = isSingleDefault
+        ? getDisplayContentName(layouts[0].name, track)
+        : prettyContentName(track);
+      const allUnready = layouts.every((l) => l.ready === false);
+      groups.push({ track, displayName, layouts, allUnready });
+    }
+    return groups.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, [content?.tracks]);
+
+  const filteredTrackGroups = useMemo(() => {
+    const q = trackSearch.trim().toLowerCase();
+    if (!q) return trackGroups;
+    return trackGroups.filter(
+      (g) =>
+        g.track.toLowerCase().includes(q) ||
+        g.displayName.toLowerCase().includes(q) ||
+        g.layouts.some((l) => l.name.toLowerCase().includes(q) || l.layout.toLowerCase().includes(q))
+    );
+  }, [trackGroups, trackSearch]);
+
+  const carMap = useMemo(() => {
+    const m = new Map<string, { name: string; brand: string; hasDataAcd: boolean }>();
+    for (const c of content?.cars ?? []) {
+      m.set(c.model, { name: c.name, brand: c.brand, hasDataAcd: c.hasDataAcd !== false });
+    }
+    return m;
+  }, [content?.cars]);
+
+  const filteredCars = useMemo(() => {
+    const list = content?.cars ?? [];
+    const q = carSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((c) => {
+      const disp = getDisplayContentName(c.name, c.model).toLowerCase();
+      return (
+        disp.includes(q) ||
+        c.model.toLowerCase().includes(q) ||
+        (c.brand || "").toLowerCase().includes(q)
+      );
+    });
+  }, [content?.cars, carSearch]);
+
+  const notifySuccess = (text: string) => {
+    setFeedback({ type: "success", text });
+    window.setTimeout(() => {
+      setFeedback((prev) => (prev?.type === "success" && prev.text === text ? null : prev));
+    }, 4500);
   };
 
-  const buildPayload = (): ServerFullConfig | null => {
-    if (!cfg) return null;
-    return {
-      ...cfg,
-      server: {
-        ...cfg.server,
-        cars: carsText
-          .split(/[,;\n]/)
-          .map((s) => s.trim())
-          .filter(Boolean),
-      },
-    };
+  const notifyError = (text: string, canAutoFixEntryList = false) => {
+    setFeedback({ type: "error", text, canAutoFixEntryList });
   };
 
   const saveConfigMutation = useMutation({
-    mutationFn: () => {
-      const payload = buildPayload();
-      if (!payload) throw new Error("配置尚未加载");
-      return api.saveAdminConfig(payload);
-    },
+    mutationFn: (payload: ServerFullConfig) => api.saveAdminConfig(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-config"] });
-      notify(true, "配置已保存");
+      notifySuccess("配置已保存");
     },
-    onError: (err) => notify(false, err instanceof Error ? err.message : "保存失败"),
+    onError: (err) => notifyError(err instanceof Error ? err.message : "保存配置失败"),
   });
 
   const createPresetMutation = useMutation({
-    mutationFn: () => {
-      const payload = buildPayload();
-      if (!payload || !presetName.trim()) throw new Error("请填写预设名称");
-      return api.createPreset(presetName.trim(), payload);
-    },
+    mutationFn: (payload: { name: string; config: ServerFullConfig }) =>
+      api.createPreset(payload.name, payload.config),
     onSuccess: () => {
       setPresetName("");
       queryClient.invalidateQueries({ queryKey: ["admin-presets"] });
-      notify(true, "已保存为新预设");
+      notifySuccess("已保存为新预设");
     },
-    onError: (err) => notify(false, err instanceof Error ? err.message : "创建预设失败"),
+    onError: (err) => notifyError(err instanceof Error ? err.message : "创建预设失败"),
   });
 
   const applyPresetMutation = useMutation({
     mutationFn: (id: string) => api.applyPreset(id),
-    onSuccess: () => notify(true, "预设已写入 cfg/ 并应用"),
-    onError: (err) => notify(false, err instanceof Error ? err.message : "应用预设失败"),
+    onSuccess: () => notifySuccess("预设已写入 cfg/ 并应用"),
+    onError: (err) => notifyError(err instanceof Error ? err.message : "应用预设失败"),
   });
 
   const deletePresetMutation = useMutation({
     mutationFn: (id: string) => api.deletePreset(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-presets"] });
-      notify(true, "预设已删除");
+      notifySuccess("预设已删除");
     },
-    onError: (err) => notify(false, err instanceof Error ? err.message : "删除失败"),
+    onError: (err) => notifyError(err instanceof Error ? err.message : "删除失败"),
   });
 
   if (isLoading || !cfg) {
@@ -129,31 +250,167 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     );
   };
 
+  const handleAutoGenerateEntryList = () => {
+    if (cfg.server.cars.length === 0) {
+      notifyError("请先在「可用车型列表」中勾选至少 1 款车型，再自动生成 Entry List");
+      return;
+    }
+    const generated = generateEntryList(cfg.server.cars, cfg.server.maxClients);
+    setCfg((prev) => (prev ? { ...prev, entryList: generated } : prev));
+    notifySuccess(
+      `已按已选车型与最大人数 (${cfg.server.maxClients}) 生成 ${generated.length} 个 Entry List 车位，点击「保存当前配置」后生效`
+    );
+  };
+
+  const validateBeforeSave = (target: ServerFullConfig): boolean => {
+    if (target.server.cars.length === 0) {
+      notifyError("可用车型列表不能为空，请至少勾选 1 款车辆。");
+      return false;
+    }
+    if (target.entryList.length === 0) {
+      notifyError(
+        "Entry List 不能为空，请先添加固定车位或点击一键自动生成。",
+        true
+      );
+      return false;
+    }
+    const allowedSet = new Set(target.server.cars);
+    const mismatched = Array.from(
+      new Set(target.entryList.map((s) => s.model).filter((m) => !allowedSet.has(m)))
+    );
+    if (mismatched.length > 0) {
+      notifyError(
+        `Entry List 中存在不在允许车型列表中的车辆 (${mismatched.join(", ")})，请移除或一键重建 Entry List。`,
+        true
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const handleSave = () => {
+    if (!validateBeforeSave(cfg)) return;
+    saveConfigMutation.mutate(cfg);
+  };
+
+  // Track & layout helpers
+  const selectedTrackGroup = trackGroups.find((g) => g.track === cfg.server.track) ?? null;
+  const selectedLayouts = selectedTrackGroup?.layouts ?? [];
+  const onlySingleDefaultLayout =
+    selectedLayouts.length === 1 && !selectedLayouts[0].layout;
+  const currentConfigTrackInLayouts = selectedLayouts.some(
+    (l) => l.layout === cfg.server.configTrack
+  );
+
+  // Selected cars toggle
+  const selectedCarSet = new Set(cfg.server.cars);
+  const toggleCar = (model: string) => {
+    const next = selectedCarSet.has(model)
+      ? cfg.server.cars.filter((c) => c !== model)
+      : [...cfg.server.cars, model];
+    updateServer("cars", next);
+  };
+
+  // Legal tyres helpers
+  const activeTyreTokens = (cfg.server.legalTyres || "")
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const activeStandardTyres = new Set(activeTyreTokens.filter((t) => STANDARD_TYRE_SET.has(t)));
+
+  const syncLegalTyres = (stdSet: Set<string>, customStr: string) => {
+    const customList = customStr
+      .split(/[;,\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const orderedStd = STANDARD_TYRES.filter((t) => stdSet.has(t));
+    const merged = Array.from(new Set([...orderedStd, ...customList]));
+    updateServer("legalTyres", merged.join(";"));
+  };
+
+  const toggleTyreChip = (code: string) => {
+    const next = new Set(activeStandardTyres);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    syncLegalTyres(next, customTyreInput);
+  };
+
+  const handleAllowAllTyres = () => {
+    setCustomTyreInput("");
+    updateServer("legalTyres", "");
+  };
+
+  // Sun angle helpers
+  const matchedSunOption = SUN_TIME_OPTIONS.find((o) => o.angle === cfg.server.sunAngle);
+
+  // Non-blocking capacity warning
+  const showCapacityWarning =
+    cfg.server.cars.length > 0 &&
+    cfg.entryList.length > 0 &&
+    cfg.server.maxClients > cfg.entryList.length;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs sm:text-sm text-zinc-400">
-          结构化编辑 `server_cfg.ini` 与 `extra_cfg.yml` 字段，并支持预设保存。
+          基于服务端扫描内容配置赛道、车型、轮胎、时间与 CSP 扩展参数。
         </p>
         <Button
           variant="primary"
           disabled={saveConfigMutation.isPending}
-          onClick={() => saveConfigMutation.mutate()}
+          onClick={handleSave}
         >
           <Save className="h-4 w-4" />
           {saveConfigMutation.isPending ? "保存中..." : "保存当前配置"}
         </Button>
       </div>
 
-      {msg && (
+      {/* Feedback / Blocking Error Banner */}
+      {feedback && (
         <div
-          className={`rounded-md border px-3.5 py-2 text-xs font-medium ${
-            msg.ok
+          className={cn(
+            "flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-xs font-medium",
+            feedback.type === "success"
               ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
-              : "border-red-500/40 bg-red-950/50 text-red-300"
-          }`}
+              : "border-red-500/50 bg-red-950/60 text-red-200"
+          )}
         >
-          {msg.text}
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span className="break-words">{feedback.text}</span>
+          </div>
+          {feedback.canAutoFixEntryList && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={handleAutoGenerateEntryList}
+              className="shrink-0"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#eab308]" /> 一键自动生成 Entry List
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Non-blocking Capacity Warning Banner */}
+      {showCapacityWarning && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border border-[#eab308]/45 bg-[#eab308]/10 px-3.5 py-2.5 text-xs text-[#fde047]">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-[#eab308]" />
+            <span>
+              最大人数 <strong className="tabular-telemetry">{cfg.server.maxClients}</strong> 超过 Entry List 车位数{" "}
+              <strong className="tabular-telemetry">{cfg.entryList.length}</strong>，实际最多{" "}
+              <strong className="tabular-telemetry">{cfg.entryList.length}</strong> 人可进。
+            </span>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleAutoGenerateEntryList}
+            className="shrink-0"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#eab308]" /> 一键补齐车位
+          </Button>
         </div>
       )}
 
@@ -172,7 +429,10 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               size="sm"
               variant="secondary"
               disabled={!presetName.trim() || createPresetMutation.isPending}
-              onClick={() => createPresetMutation.mutate()}
+              onClick={() => {
+                if (!validateBeforeSave(cfg)) return;
+                createPresetMutation.mutate({ name: presetName.trim(), config: cfg });
+              }}
             >
               <BookmarkPlus className="h-3.5 w-3.5" /> 存为预设
             </Button>
@@ -218,139 +478,430 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         </CardContent>
       </Card>
 
-      {/* Server Basics */}
+      {/* Server Basics + Track/Cars Selectors */}
       <Card>
         <CardHeader className="py-2.5">
           <CardTitle>服务器基本设置与驾驶辅助</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-zinc-400">服务器名称</label>
-            <Input value={cfg.server.name} onChange={(e) => updateServer("name", e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-zinc-400">进服密码</label>
-            <Input
-              value={cfg.server.password}
-              onChange={(e) => updateServer("password", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-zinc-400">游戏内 Admin 密码</label>
-            <Input
-              type="password"
-              value={cfg.server.adminPassword}
-              onChange={(e) => updateServer("adminPassword", e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-zinc-400">赛道 (TRACK)</label>
-            <Input value={cfg.server.track} onChange={(e) => updateServer("track", e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-zinc-400">赛道布局 (CONFIG_TRACK)</label>
-            <Input
-              value={cfg.server.configTrack}
-              onChange={(e) => updateServer("configTrack", e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-zinc-400">最大人数 (MAX_CLIENTS)</label>
-            <Input
-              type="number"
-              value={cfg.server.maxClients}
-              onChange={(e) => updateServer("maxClients", Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-zinc-400">允许轮胎 (LEGAL_TYRES)</label>
-            <Input
-              value={cfg.server.legalTyres}
-              onChange={(e) => updateServer("legalTyres", e.target.value)}
-            />
-          </div>
-
-          <div className="sm:col-span-2 lg:col-span-4">
-            <label className="mb-1 block text-zinc-400">可用车型列表（逗号分隔）</label>
-            <Input value={carsText} onChange={(e) => setCarsText(e.target.value)} />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-zinc-400">UDP / TCP / HTTP 端口</label>
-            <div className="grid grid-cols-3 gap-1.5">
+        <CardContent className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-zinc-400">服务器名称</label>
+              <Input value={cfg.server.name} onChange={(e) => updateServer("name", e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-zinc-400">进服密码</label>
               <Input
-                type="number"
-                value={cfg.server.udpPort}
-                onChange={(e) => updateServer("udpPort", Number(e.target.value))}
+                value={cfg.server.password}
+                onChange={(e) => updateServer("password", e.target.value)}
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-zinc-400">游戏内 Admin 密码</label>
               <Input
-                type="number"
-                value={cfg.server.tcpPort}
-                onChange={(e) => updateServer("tcpPort", Number(e.target.value))}
+                type="password"
+                value={cfg.server.adminPassword}
+                onChange={(e) => updateServer("adminPassword", e.target.value)}
               />
+            </div>
+
+            {/* 1. Searchable Track Selector */}
+            <div className="relative sm:col-span-2" ref={trackDropdownRef}>
+              <label className="mb-1 block text-zinc-400">赛道 (TRACK)</label>
+              <button
+                type="button"
+                onClick={() => setTrackDropdownOpen((o) => !o)}
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[#26262b] bg-[#0a0a0b] px-3 text-left text-sm text-zinc-100 hover:border-zinc-500 focus:border-[#e10600] focus:outline-none cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="truncate font-medium">
+                    {selectedTrackGroup
+                      ? selectedTrackGroup.displayName
+                      : prettyContentName(cfg.server.track)}
+                  </span>
+                  <span className="tabular-telemetry text-xs text-zinc-500 truncate">
+                    {cfg.server.track}
+                  </span>
+                  {!selectedTrackGroup && cfg.server.track && (
+                    <Badge variant="yellow" className="shrink-0">
+                      未扫描到
+                    </Badge>
+                  )}
+                </div>
+                <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" />
+              </button>
+
+              {trackDropdownOpen && (
+                <div className="absolute left-0 right-0 z-30 mt-1 rounded-md border border-[#32323c] bg-[#131316] shadow-2xl">
+                  <div className="border-b border-[#26262b] p-2">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+                      <Input
+                        value={trackSearch}
+                        onChange={(e) => setTrackSearch(e.target.value)}
+                        placeholder="搜索赛道名或 ID..."
+                        className="h-8 pl-8 text-xs"
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
+                    {filteredTrackGroups.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-zinc-500">无匹配赛道</div>
+                    ) : (
+                      filteredTrackGroups.map((g) => {
+                        const isSelected = g.track === cfg.server.track;
+                        return (
+                          <button
+                            key={g.track}
+                            type="button"
+                            disabled={g.allUnready}
+                            onClick={() => {
+                              const firstReady = g.layouts.find((l) => l.ready !== false);
+                              setCfg((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      server: {
+                                        ...prev.server,
+                                        track: g.track,
+                                        configTrack: firstReady?.layout ?? "",
+                                      },
+                                    }
+                                  : prev
+                              );
+                              setTrackDropdownOpen(false);
+                              setTrackSearch("");
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-xs transition-colors",
+                              g.allUnready
+                                ? "opacity-45 cursor-not-allowed text-zinc-500"
+                                : isSelected
+                                  ? "bg-[#e10600]/20 text-white cursor-pointer"
+                                  : "text-zinc-200 hover:bg-[#1e1e26] cursor-pointer"
+                            )}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium truncate">{g.displayName}</div>
+                              <div className="tabular-telemetry text-[11px] text-zinc-500 truncate">
+                                {g.track}
+                                {g.layouts.length > 1 ? ` · ${g.layouts.length} 个布局` : ""}
+                              </div>
+                            </div>
+                            {g.allUnready ? (
+                              <Badge variant="red" className="shrink-0">
+                                缺少数据
+                              </Badge>
+                            ) : isSelected ? (
+                              <Check className="h-3.5 w-3.5 text-[#e10600] shrink-0" />
+                            ) : null}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Linked Track Layout Selector */}
+            <div>
+              <label className="mb-1 block text-zinc-400">赛道布局 (CONFIG_TRACK)</label>
+              {onlySingleDefaultLayout || (selectedLayouts.length === 0 && !cfg.server.configTrack) ? (
+                <Select disabled value="">
+                  <option value="">默认</option>
+                </Select>
+              ) : (
+                <Select
+                  value={cfg.server.configTrack}
+                  onChange={(e) => updateServer("configTrack", e.target.value)}
+                >
+                  {selectedLayouts.map((l) => {
+                    const isDefault = l.layout === "";
+                    const unready = l.ready === false;
+                    const label = isDefault
+                      ? "默认"
+                      : `${getDisplayContentName(l.name, l.layout)} (${l.layout})`;
+                    return (
+                      <option key={l.id} value={l.layout} disabled={unready}>
+                        {unready ? `${label} · 缺少数据` : label}
+                      </option>
+                    );
+                  })}
+                  {!currentConfigTrackInLayouts && (
+                    <option value={cfg.server.configTrack}>
+                      {cfg.server.configTrack ? `${cfg.server.configTrack} (当前配置)` : "默认"}
+                    </option>
+                  )}
+                </Select>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-zinc-400">最大人数 (MAX_CLIENTS)</label>
               <Input
                 type="number"
-                value={cfg.server.httpPort}
-                onChange={(e) => updateServer("httpPort", Number(e.target.value))}
+                min={1}
+                max={64}
+                value={cfg.server.maxClients}
+                onChange={(e) => updateServer("maxClients", Number(e.target.value))}
               />
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-zinc-400">油耗% / 胎耗% / 车损%</label>
-            <div className="grid grid-cols-3 gap-1.5">
+          {/* 3. Multi-select Cars with Chips & Scrollable Checklist */}
+          <div className="rounded-md border border-[#26262b] bg-[#0a0a0b] p-3 space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-zinc-200">
+                  可用车型列表 (CARS · 已选 {cfg.server.cars.length} 款)
+                </span>
+                {cfg.server.cars.length === 0 && <Badge variant="red">必选至少 1 款</Badge>}
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={handleAutoGenerateEntryList}
+                disabled={cfg.server.cars.length === 0}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#eab308]" />
+                按车辆和人数自动生成 Entry List
+              </Button>
+            </div>
+
+            {/* Selected Car Chips */}
+            {cfg.server.cars.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {cfg.server.cars.map((model) => {
+                  const info = carMap.get(model);
+                  const disp = getDisplayContentName(info?.name, model);
+                  return (
+                    <span
+                      key={model}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#32323c] bg-[#16161c] px-2 py-1 text-xs text-zinc-100"
+                    >
+                      <span className="font-medium">{disp}</span>
+                      <span className="tabular-telemetry text-[10px] text-zinc-500">{model}</span>
+                      {info && info.hasDataAcd === false && (
+                        <span className="rounded bg-[#eab308]/15 px-1 text-[10px] text-[#facc15]">
+                          无校验
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`移除 ${disp}`}
+                        onClick={() => toggleCar(model)}
+                        className="rounded p-0.5 text-zinc-400 hover:bg-zinc-700 hover:text-white cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Search + Scrollable Checkbox List */}
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-zinc-500" />
+                <Input
+                  value={carSearch}
+                  onChange={(e) => setCarSearch(e.target.value)}
+                  placeholder="搜索车型名称、品牌或 model ID..."
+                  className="h-8 pl-8 text-xs"
+                />
+              </div>
+              <div className="max-h-56 overflow-y-auto rounded border border-[#222228] bg-[#0e0e12] divide-y divide-[#1a1a20]">
+                {filteredCars.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-zinc-500">未找到匹配车辆</div>
+                ) : (
+                  filteredCars.map((car) => {
+                    const checked = selectedCarSet.has(car.model);
+                    const disp = getDisplayContentName(car.name, car.model);
+                    return (
+                      <label
+                        key={car.model}
+                        className={cn(
+                          "flex items-center justify-between gap-2 px-3 py-2 cursor-pointer transition-colors hover:bg-[#191920]",
+                          checked && "bg-[#e10600]/10"
+                        )}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleCar(car.model)}
+                            className="h-3.5 w-3.5 accent-[#e10600] rounded cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-medium text-zinc-100">{disp}</span>
+                            <span className="ml-2 tabular-telemetry text-[11px] text-zinc-500 break-all">
+                              {car.model}
+                            </span>
+                          </div>
+                        </div>
+                        {car.hasDataAcd === false && (
+                          <Badge variant="yellow" className="shrink-0">
+                            无校验
+                          </Badge>
+                        )}
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Legal Tyres Toggle Chips + Allow All + Custom Fallback */}
+          <div className="rounded-md border border-[#26262b] bg-[#0a0a0b] p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-zinc-200">允许轮胎 (LEGAL_TYRES)</span>
+                <span className="tabular-telemetry text-[11px] text-zinc-500">
+                  {cfg.server.legalTyres ? cfg.server.legalTyres : "全部允许 (空)"}
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant={cfg.server.legalTyres === "" ? "primary" : "outline"}
+                onClick={handleAllowAllTyres}
+              >
+                全部允许
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {STANDARD_TYRES.map((code) => {
+                const active = activeStandardTyres.has(code);
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => toggleTyreChip(code)}
+                    className={cn(
+                      "rounded border px-2.5 py-1 tabular-telemetry text-xs font-semibold transition-colors cursor-pointer",
+                      active
+                        ? "border-[#e10600] bg-[#e10600]/20 text-white"
+                        : "border-[#2a2a32] bg-[#131316] text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
+                    )}
+                  >
+                    {code}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+              <span className="text-zinc-400 shrink-0">自定义轮胎代码:</span>
               <Input
-                type="number"
-                value={cfg.server.fuelRate}
-                onChange={(e) => updateServer("fuelRate", Number(e.target.value))}
-              />
-              <Input
-                type="number"
-                value={cfg.server.tyreWearRate}
-                onChange={(e) => updateServer("tyreWearRate", Number(e.target.value))}
-              />
-              <Input
-                type="number"
-                value={cfg.server.damageMultiplier}
-                onChange={(e) => updateServer("damageMultiplier", Number(e.target.value))}
+                value={customTyreInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomTyreInput(val);
+                  syncLegalTyres(activeStandardTyres, val);
+                }}
+                placeholder="例如: V10;D (分号或逗号分隔)"
+                className="h-8 sm:max-w-xs"
               />
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-zinc-400">出界判定轮数 / 太阳角度</label>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Input
-                type="number"
-                value={cfg.server.allowedTyresOut}
-                onChange={(e) => updateServer("allowedTyresOut", Number(e.target.value))}
-              />
-              <Input
-                type="number"
-                value={cfg.server.sunAngle}
-                onChange={(e) => updateServer("sunAngle", Number(e.target.value))}
-              />
+          {/* 5. Sun Angle (Match Time), 6. Start Rule, Ports & Multipliers */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="mb-1 block text-zinc-400">比赛时间 (SUN_ANGLE)</label>
+              <Select
+                value={matchedSunOption ? String(cfg.server.sunAngle) : "__custom__"}
+                onChange={(e) => {
+                  if (e.target.value !== "__custom__") {
+                    updateServer("sunAngle", Number(e.target.value));
+                  }
+                }}
+              >
+                {SUN_TIME_OPTIONS.map((opt) => (
+                  <option key={opt.label} value={String(opt.angle)}>
+                    {opt.label} (sunAngle={opt.angle})
+                  </option>
+                ))}
+                {!matchedSunOption && (
+                  <option value="__custom__">自定义 ({cfg.server.sunAngle})</option>
+                )}
+              </Select>
             </div>
-          </div>
 
-          <div>
-            <label className="mb-1 block text-zinc-400">时间倍率 / 起步规则</label>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Input
-                type="number"
-                value={cfg.server.timeOfDayMult}
-                onChange={(e) => updateServer("timeOfDayMult", Number(e.target.value))}
-              />
-              <Input
-                type="number"
-                value={cfg.server.startRule}
+            <div>
+              <label className="mb-1 block text-zinc-400">起步规则 (START_RULE)</label>
+              <Select
+                value={String(cfg.server.startRule)}
                 onChange={(e) => updateServer("startRule", Number(e.target.value))}
-              />
+              >
+                <option value="0">0 = 锁车起步</option>
+                <option value="1">1 = 传送回位</option>
+                <option value="2">2 = 通过维修区罚时</option>
+              </Select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-zinc-400">出界判定轮数 / 时间倍率</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Input
+                  type="number"
+                  value={cfg.server.allowedTyresOut}
+                  onChange={(e) => updateServer("allowedTyresOut", Number(e.target.value))}
+                />
+                <Input
+                  type="number"
+                  value={cfg.server.timeOfDayMult}
+                  onChange={(e) => updateServer("timeOfDayMult", Number(e.target.value))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-zinc-400">油耗% / 胎耗% / 车损%</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                <Input
+                  type="number"
+                  value={cfg.server.fuelRate}
+                  onChange={(e) => updateServer("fuelRate", Number(e.target.value))}
+                />
+                <Input
+                  type="number"
+                  value={cfg.server.tyreWearRate}
+                  onChange={(e) => updateServer("tyreWearRate", Number(e.target.value))}
+                />
+                <Input
+                  type="number"
+                  value={cfg.server.damageMultiplier}
+                  onChange={(e) => updateServer("damageMultiplier", Number(e.target.value))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-zinc-400">UDP / TCP / HTTP 端口</label>
+              <div className="grid grid-cols-3 gap-1.5">
+                <Input
+                  type="number"
+                  value={cfg.server.udpPort}
+                  onChange={(e) => updateServer("udpPort", Number(e.target.value))}
+                />
+                <Input
+                  type="number"
+                  value={cfg.server.tcpPort}
+                  onChange={(e) => updateServer("tcpPort", Number(e.target.value))}
+                />
+                <Input
+                  type="number"
+                  value={cfg.server.httpPort}
+                  onChange={(e) => updateServer("httpPort", Number(e.target.value))}
+                />
+              </div>
             </div>
           </div>
 
-          <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap gap-4 pt-2 border-t border-[#222228]">
+          <div className="flex flex-wrap gap-4 pt-2 border-t border-[#222228]">
             <Switch
               label="ABS 允许 (1)"
               checked={cfg.server.absAllowed > 0}
@@ -403,7 +954,8 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           {(["practice", "qualify", "race"] as const).map((kind) => {
             const blk = cfg.sessions[kind];
-            const label = kind === "practice" ? "练习赛 Practice" : kind === "qualify" ? "排位赛 Qualify" : "正赛 Race";
+            const label =
+              kind === "practice" ? "练习赛 Practice" : kind === "qualify" ? "排位赛 Qualify" : "正赛 Race";
             return (
               <div key={kind} className="rounded-md border border-[#26262b] bg-[#0a0a0b] p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -514,6 +1066,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
           </CardContent>
         </Card>
 
+        {/* 7. Weather Selector with Custom CSP Fallback */}
         <Card className="lg:col-span-8">
           <CardHeader className="py-2.5">
             <CardTitle>天气组配置 ({cfg.weather.length})</CardTitle>
@@ -544,62 +1097,92 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </Button>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
-            {cfg.weather.map((w, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded border border-[#26262b] bg-[#0a0a0b] p-2.5 items-end"
-              >
-                <div className="col-span-2 sm:col-span-1">
-                  <label className="mb-1 block text-zinc-400">预设代码</label>
-                  <Input
-                    value={w.graphics}
-                    onChange={(e) => updateWeather(idx, { graphics: e.target.value })}
-                  />
+            {cfg.weather.map((w, idx) => {
+              const isCustom = customWeatherIdx[idx] ?? !STANDARD_WEATHER_IDS.has(w.graphics);
+              return (
+                <div
+                  key={idx}
+                  className="rounded border border-[#26262b] bg-[#0a0a0b] p-2.5 space-y-2"
+                >
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="mb-1 block text-zinc-400">天气预设</label>
+                      <Select
+                        value={isCustom ? "__custom__" : w.graphics}
+                        onChange={(e) => {
+                          if (e.target.value === "__custom__") {
+                            setCustomWeatherIdx((prev) => ({ ...prev, [idx]: true }));
+                          } else {
+                            setCustomWeatherIdx((prev) => ({ ...prev, [idx]: false }));
+                            updateWeather(idx, { graphics: e.target.value });
+                          }
+                        }}
+                      >
+                        {WEATHER_PRESETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.id} · {p.label}
+                          </option>
+                        ))}
+                        <option value="__custom__">自定义 (CSP ID)</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-zinc-400">环境温度</label>
+                      <Input
+                        type="number"
+                        value={w.baseTemperatureAmbient}
+                        onChange={(e) =>
+                          updateWeather(idx, { baseTemperatureAmbient: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-zinc-400">赛道温度</label>
+                      <Input
+                        type="number"
+                        value={w.baseTemperatureRoad}
+                        onChange={(e) =>
+                          updateWeather(idx, { baseTemperatureRoad: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-zinc-400">风速 Max</label>
+                      <Input
+                        type="number"
+                        value={w.windBaseSpeedMax}
+                        onChange={(e) =>
+                          updateWeather(idx, { windBaseSpeedMax: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={cfg.weather.length <= 1}
+                        onClick={() =>
+                          setCfg({ ...cfg, weather: cfg.weather.filter((_, i) => i !== idx) })
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-red-400" /> 删除
+                      </Button>
+                    </div>
+                  </div>
+                  {isCustom && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-zinc-400 shrink-0">自定义天气 ID:</span>
+                      <Input
+                        value={w.graphics}
+                        placeholder="例如: sol_01_clear"
+                        onChange={(e) => updateWeather(idx, { graphics: e.target.value })}
+                        className="h-8 sm:max-w-xs"
+                      />
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="mb-1 block text-zinc-400">环境温度</label>
-                  <Input
-                    type="number"
-                    value={w.baseTemperatureAmbient}
-                    onChange={(e) =>
-                      updateWeather(idx, { baseTemperatureAmbient: Number(e.target.value) })
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-zinc-400">赛道温度</label>
-                  <Input
-                    type="number"
-                    value={w.baseTemperatureRoad}
-                    onChange={(e) =>
-                      updateWeather(idx, { baseTemperatureRoad: Number(e.target.value) })
-                    }
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-zinc-400">风速 Max</label>
-                  <Input
-                    type="number"
-                    value={w.windBaseSpeedMax}
-                    onChange={(e) =>
-                      updateWeather(idx, { windBaseSpeedMax: Number(e.target.value) })
-                    }
-                  />
-                </div>
-                <div className="flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={cfg.weather.length <= 1}
-                    onClick={() =>
-                      setCfg({ ...cfg, weather: cfg.weather.filter((_, i) => i !== idx) })
-                    }
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-red-400" /> 删除
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
       </div>

@@ -1,0 +1,36 @@
+import type { ServerEntrySlot } from "@/api/types";
+
+export function prettyContentName(id: string): string {
+  const cleaned = id.replace(/^ks_/, "").replace(/[|_]+/g, " ").trim();
+  if (!cleaned) return id;
+  return cleaned
+    .split(/\s+/)
+    .map((word) => (word.length > 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+    .join(" ");
+}
+
+export function getDisplayContentName(rawName: string | undefined, rawId: string): string {
+  const trimmed = rawName?.trim() ?? "";
+  if (trimmed && trimmed !== rawId) {
+    return trimmed;
+  }
+  return prettyContentName(rawId);
+}
+
+export function generateEntryList(cars: string[], maxClients: number): ServerEntrySlot[] {
+  const validCars = cars.map((c) => c.trim()).filter(Boolean);
+  if (validCars.length === 0) return [];
+  const count = Math.max(1, Math.min(64, Math.floor(maxClients) || 1));
+  return Array.from({ length: count }, (_, idx) => ({
+    carId: idx,
+    model: validCars[idx % validCars.length],
+    skin: "random_skin",
+    driverName: "",
+    team: "",
+    guid: "",
+    ballast: 0,
+    restrictor: 0,
+    spectatorMode: 0,
+    fixedSetup: "",
+  }));
+}

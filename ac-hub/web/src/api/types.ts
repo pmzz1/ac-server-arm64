@@ -385,6 +385,7 @@ export interface ContentCar {
   name: string;
   brand: string;
   skins: string[];
+  hasDataAcd: boolean;
 }
 
 export interface ContentTrack {
@@ -394,6 +395,7 @@ export interface ContentTrack {
   name: string;
   lengthM: number;
   hasMap: boolean;
+  ready: boolean;
 }
 
 export interface ContentListResponse {

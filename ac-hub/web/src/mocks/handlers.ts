@@ -173,7 +173,21 @@ export async function handleMockRequest<T>(method: string, path: string, body?: 
     return mockConfig as T;
   }
   if (pathname === "/api/admin/config" && method === "PUT") {
-    mockConfig = structuredClone(body as ServerFullConfig);
+    const nextCfg = body as ServerFullConfig;
+    if (!nextCfg.server.cars || nextCfg.server.cars.length === 0) {
+      throw new ApiError(400, "服务端校验失败：可用车型列表不能为空");
+    }
+    if (!nextCfg.entryList || nextCfg.entryList.length === 0) {
+      throw new ApiError(400, "服务端校验失败：Entry List 不能为空");
+    }
+    const invalidModels = nextCfg.entryList.filter((s) => !nextCfg.server.cars.includes(s.model));
+    if (invalidModels.length > 0) {
+      throw new ApiError(
+        400,
+        `服务端校验失败：Entry List 包含未允许车型 (${invalidModels.map((m) => m.model).join(", ")})`
+      );
+    }
+    mockConfig = structuredClone(nextCfg);
     return { ok: true } as T;
   }
   if (pathname === "/api/admin/presets" && method === "GET") {
@@ -234,7 +248,10 @@ export async function handleMockRequest<T>(method: string, path: string, body?: 
     uploadSessions.delete(p.uploadId);
     mockContent = {
       ...mockContent,
-      cars: [...mockContent.cars, { model: name, name: name.toUpperCase(), brand: "Custom", skins: ["00_default"] }],
+      cars: [
+        ...mockContent.cars,
+        { model: name, name: name.toUpperCase(), brand: "Custom", skins: ["00_default"], hasDataAcd: true },
+      ],
     };
     return { kind: "car", installed: [name] } as T;
   }

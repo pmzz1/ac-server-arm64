@@ -23,10 +23,11 @@ import (
 const maxChunkSize = 32 * 1024 * 1024 // 32MB
 
 type contentCar struct {
-	Model string   `json:"model"`
-	Name  string   `json:"name"`
-	Brand string   `json:"brand"`
-	Skins []string `json:"skins"`
+	Model      string   `json:"model"`
+	Name       string   `json:"name"`
+	Brand      string   `json:"brand"`
+	Skins      []string `json:"skins"`
+	HasDataAcd bool     `json:"hasDataAcd"`
 }
 
 type contentTrack struct {
@@ -36,6 +37,7 @@ type contentTrack struct {
 	Name    string `json:"name"`
 	LengthM int    `json:"lengthM"`
 	HasMap  bool   `json:"hasMap"`
+	Ready   bool   `json:"ready"`
 }
 
 type contentResponse struct {
@@ -77,10 +79,11 @@ func scanCars(carsDir string) []contentCar {
 		carDir := filepath.Join(carsDir, model)
 
 		car := contentCar{
-			Model: model,
-			Name:  model,
-			Brand: "",
-			Skins: make([]string, 0),
+			Model:      model,
+			Name:       model,
+			Brand:      "",
+			Skins:      make([]string, 0),
+			HasDataAcd: fileExists(filepath.Join(carDir, "data.acd")),
 		}
 
 		var meta uiCarJSON
@@ -106,6 +109,27 @@ func scanCars(carsDir string) []contentCar {
 	return result
 }
 
+var nonLayoutTrackDirs = map[string]bool{
+	"data":      true,
+	"ui":        true,
+	"ai":        true,
+	"skins":     true,
+	"extension": true,
+	"texture":   true,
+	"textures":  true,
+	"sfx":       true,
+}
+
+func fileExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && !info.IsDir()
+}
+
+func dirExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
 func scanTracks(tracksDir string) []contentTrack {
 	result := make([]contentTrack, 0)
 	entries, err := os.ReadDir(tracksDir)
@@ -120,54 +144,68 @@ func scanTracks(tracksDir string) []contentTrack {
 		trackName := ent.Name()
 		trackDir := filepath.Join(tracksDir, trackName)
 
-		foundLayout := false
-		// Check <track>/<layout>/ui/ui_track.json
-		subEntries, err := os.ReadDir(trackDir)
-		if err == nil {
+		layoutSet := make(map[string]struct{})
+		if subEntries, err := os.ReadDir(trackDir); err == nil {
 			for _, sub := range subEntries {
-				if !sub.IsDir() || strings.HasPrefix(sub.Name(), ".") {
+				name := sub.Name()
+				if strings.HasPrefix(name, ".") {
 					continue
 				}
-				layout := sub.Name()
-				if layout == "ui" || layout == "data" || layout == "skins" {
-					continue
-				}
-				layoutUIPath := filepath.Join(trackDir, layout, "ui", "ui_track.json")
-				if _, err := os.Stat(layoutUIPath); err == nil {
-					foundLayout = true
-					result = append(result, buildTrackEntry(trackName, layout, layoutUIPath, filepath.Join(trackDir, layout, "map.png")))
-				}
-			}
-		}
-
-		// Also check standard AC multi-layout path: <track>/ui/<layout>/ui_track.json
-		if !foundLayout {
-			if uiSubEntries, err := os.ReadDir(filepath.Join(trackDir, "ui")); err == nil {
-				for _, sub := range uiSubEntries {
-					if !sub.IsDir() || strings.HasPrefix(sub.Name(), ".") {
-						continue
-					}
-					layout := sub.Name()
-					layoutUIPath := filepath.Join(trackDir, "ui", layout, "ui_track.json")
-					if _, err := os.Stat(layoutUIPath); err == nil {
-						foundLayout = true
-						mapPath := filepath.Join(trackDir, layout, "map.png")
-						if _, err := os.Stat(mapPath); err != nil {
-							mapPath = filepath.Join(trackDir, "map.png")
+				if !sub.IsDir() {
+					// 1. Scan models_<layout>.ini in track root directory.
+					if strings.HasPrefix(name, "models_") && strings.HasSuffix(name, ".ini") && len(name) > len("models_.ini") {
+						layout := strings.TrimSuffix(strings.TrimPrefix(name, "models_"), ".ini")
+						if layout != "" {
+							layoutSet[layout] = struct{}{}
 						}
-						result = append(result, buildTrackEntry(trackName, layout, layoutUIPath, mapPath))
 					}
+					continue
+				}
+				// 2. Scan subdirectories that contain a data/ subdirectory and are not excluded.
+				if nonLayoutTrackDirs[strings.ToLower(name)] {
+					continue
+				}
+				if dirExists(filepath.Join(trackDir, name, "data")) {
+					layoutSet[name] = struct{}{}
 				}
 			}
 		}
 
-		// Single-layout track: <track>/ui/ui_track.json
-		rootUIPath := filepath.Join(trackDir, "ui", "ui_track.json")
-		if _, err := os.Stat(rootUIPath); err == nil {
-			result = append(result, buildTrackEntry(trackName, "", rootUIPath, filepath.Join(trackDir, "map.png")))
-		} else if !foundLayout {
-			// Fallback entry if directory exists without ui_track.json
-			result = append(result, buildTrackEntry(trackName, "", "", filepath.Join(trackDir, "map.png")))
+		// 3. Sorted union of discovered layouts.
+		layouts := make([]string, 0, len(layoutSet))
+		for l := range layoutSet {
+			layouts = append(layouts, l)
+		}
+		sort.Strings(layouts)
+
+		for _, layout := range layouts {
+			uiPath := filepath.Join(trackDir, layout, "ui", "ui_track.json")
+			if !fileExists(uiPath) {
+				altUI := filepath.Join(trackDir, "ui", layout, "ui_track.json")
+				if fileExists(altUI) {
+					uiPath = altUI
+				} else {
+					uiPath = ""
+				}
+			}
+			mapPath := filepath.Join(trackDir, layout, "map.png")
+			if !fileExists(mapPath) {
+				mapPath = filepath.Join(trackDir, "map.png")
+			}
+			ready := fileExists(filepath.Join(trackDir, layout, "data", "surfaces.ini"))
+			result = append(result, buildTrackEntry(trackName, layout, uiPath, mapPath, ready))
+		}
+
+		// Default (no-layout) entry if root models.ini or data/surfaces.ini exists,
+		// or fallback ready=false entry if no layout and no root data exist.
+		hasRootModels := fileExists(filepath.Join(trackDir, "models.ini"))
+		hasRootSurfaces := fileExists(filepath.Join(trackDir, "data", "surfaces.ini"))
+		if hasRootModels || hasRootSurfaces || len(layouts) == 0 {
+			uiPath := filepath.Join(trackDir, "ui", "ui_track.json")
+			if !fileExists(uiPath) {
+				uiPath = ""
+			}
+			result = append(result, buildTrackEntry(trackName, "", uiPath, filepath.Join(trackDir, "map.png"), hasRootSurfaces))
 		}
 	}
 
@@ -175,7 +213,7 @@ func scanTracks(tracksDir string) []contentTrack {
 	return result
 }
 
-func buildTrackEntry(trackName, layout, uiPath, mapPath string) contentTrack {
+func buildTrackEntry(trackName, layout, uiPath, mapPath string, ready bool) contentTrack {
 	id := trackName
 	displayName := trackName
 	if layout != "" {
@@ -192,14 +230,14 @@ func buildTrackEntry(trackName, layout, uiPath, mapPath string) contentTrack {
 			lengthM = parseLengthMeters(meta.Length)
 		}
 	}
-	_, mapErr := os.Stat(mapPath)
 	return contentTrack{
 		ID:      id,
 		Track:   trackName,
 		Layout:  layout,
 		Name:    displayName,
 		LengthM: lengthM,
-		HasMap:  mapErr == nil,
+		HasMap:  fileExists(mapPath),
+		Ready:   ready,
 	}
 }
 
