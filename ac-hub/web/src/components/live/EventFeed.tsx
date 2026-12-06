@@ -51,7 +51,7 @@ export function EventFeed({ chat, events }: EventFeedProps) {
           ]}
         />
       </CardHeader>
-      <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[360px] overflow-y-auto">
+      <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[21rem] overflow-y-auto">
         {(tab === "all" || tab === "chat") &&
           chat.map((msg, i) => (
             <div

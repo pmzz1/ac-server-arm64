@@ -212,7 +212,7 @@ export function ContentTab() {
               <CountPill count={cars.length} />
             </div>
           </CardHeader>
-          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[400px] overflow-y-auto">
+          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[23.5rem] overflow-y-auto">
             {isLoading ? (
               <div className="py-6 text-center text-sm text-zinc-300">加载中...</div>
             ) : cars.length === 0 ? (
@@ -255,7 +255,7 @@ export function ContentTab() {
               <CountPill count={tracks.length} />
             </div>
           </CardHeader>
-          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[400px] overflow-y-auto">
+          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[23.5rem] overflow-y-auto">
             {isLoading ? (
               <div className="py-6 text-center text-sm text-zinc-300">加载中...</div>
             ) : tracks.length === 0 ? (

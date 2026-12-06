@@ -215,7 +215,7 @@ export function DriverDetailPage() {
               <CountPill count={sessions.length} />
             </div>
           </CardHeader>
-          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[320px] overflow-y-auto">
+          <CardContent className="p-4 sm:p-5 space-y-2.5 max-h-[19rem] overflow-y-auto">
             {sessions.length === 0 ? (
               <EmptyState
                 icon={History}

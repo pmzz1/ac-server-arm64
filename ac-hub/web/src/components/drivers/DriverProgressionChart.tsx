@@ -36,7 +36,10 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
     const el = containerRef.current;
     if (!el || chartData.xs.length === 0) return;
 
+    const isDesktop = () => window.matchMedia("(min-width: 50rem)").matches;
+    const scaleFactor = isDesktop() ? 1.25 : 1;
     const getWidth = () => Math.max(260, el.clientWidth || 320);
+    const getHeight = () => Math.round(260 * (isDesktop() ? 1.25 : 1));
 
     const minTs = chartData.xs[0];
     const maxTs = chartData.xs[chartData.xs.length - 1];
@@ -44,10 +47,17 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
     const fixedMinX = minTs - 1800;
     const fixedMaxX = maxTs + 1800;
 
+    const axisFont = `${Math.round(11 * scaleFactor)}px 'JetBrains Mono', monospace`;
+
     const opts: uPlot.Options = {
       width: getWidth(),
-      height: 260,
-      padding: [14, 16, 8, 8],
+      height: getHeight(),
+      padding: [
+        Math.round(14 * scaleFactor),
+        Math.round(16 * scaleFactor),
+        Math.round(8 * scaleFactor),
+        Math.round(8 * scaleFactor),
+      ],
       cursor: {
         drag: { x: true, y: false },
       },
@@ -70,14 +80,14 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
           stroke: "#71717a",
           grid: { stroke: "rgba(255,255,255,0.05)", width: 1 },
           ticks: { stroke: "#27272a" },
-          font: "11px 'JetBrains Mono', monospace",
+          font: axisFont,
         },
         {
           stroke: "#71717a",
           grid: { stroke: "rgba(255,255,255,0.05)", width: 1 },
           ticks: { stroke: "#27272a" },
-          size: 68,
-          font: "11px 'JetBrains Mono', monospace",
+          size: Math.round(68 * scaleFactor),
+          font: axisFont,
           values: (_u, vals) => vals.map((v) => formatLapMs(v * 1000)),
         },
       ],
@@ -88,16 +98,28 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
         {
           label: "有效圈",
           stroke: "#22c55e",
-          width: 2,
+          width: 2 * scaleFactor,
           spanGaps: true,
-          points: { show: true, size: 6, fill: "#22c55e", stroke: "#0a0a0b", width: 1.5 },
+          points: {
+            show: true,
+            size: Math.round(6 * scaleFactor),
+            fill: "#22c55e",
+            stroke: "#0a0a0b",
+            width: 1.5,
+          },
           value: (_u, v) => (v == null ? "—" : formatLapMs(v * 1000)),
         },
         {
           label: "无效圈 (Cut)",
           stroke: "#ef4444",
           width: 0,
-          points: { show: true, size: 7, fill: "#ef4444", stroke: "#0a0a0b", width: 1.5 },
+          points: {
+            show: true,
+            size: Math.round(7 * scaleFactor),
+            fill: "#ef4444",
+            stroke: "#0a0a0b",
+            width: 1.5,
+          },
           value: (_u, v) => (v == null ? "—" : `${formatLapMs(v * 1000)} (无效)`),
         },
       ],
@@ -111,7 +133,7 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
       resizeRafId = requestAnimationFrame(() => {
         resizeRafId = 0;
         if (!el) return;
-        plot.setSize({ width: getWidth(), height: 260 });
+        plot.setSize({ width: getWidth(), height: getHeight() });
       });
     });
     observer.observe(el);

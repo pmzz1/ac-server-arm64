@@ -174,6 +174,7 @@ export function TrackMapCanvas({
 
       ctx.save();
       ctx.scale(dpr, dpr);
+      const uiScale = window.matchMedia("(min-width: 50rem)").matches ? 1.25 : 1;
 
       // Background + subtle telemetry grid
       ctx.fillStyle = "#0b0b0e";
@@ -181,7 +182,7 @@ export function TrackMapCanvas({
 
       ctx.strokeStyle = "rgba(255,255,255,0.03)";
       ctx.lineWidth = 1;
-      const gridStep = 36;
+      const gridStep = Math.round(36 * uiScale);
       for (let gx = gridStep; gx < width; gx += gridStep) {
         ctx.beginPath();
         ctx.moveTo(gx, 0);
@@ -295,39 +296,39 @@ export function TrackMapCanvas({
           const color = getCarColor(item.car);
 
           if (isSelected || isLeader) {
-            const pulse = 10 + Math.sin(now / 180) * 2.2;
+            const pulse = (10 + Math.sin(now / 180) * 2.2) * uiScale;
             ctx.beginPath();
-            ctx.arc(sx, sy, isSelected ? pulse : 9.5, 0, Math.PI * 2);
+            ctx.arc(sx, sy, isSelected ? pulse : 9.5 * uiScale, 0, Math.PI * 2);
             ctx.strokeStyle = isSelected ? "#e10600" : "#a855f7";
-            ctx.lineWidth = 2;
+            ctx.lineWidth = 2 * uiScale;
             ctx.stroke();
           }
 
           // Car dot
           ctx.beginPath();
-          ctx.arc(sx, sy, isSelected ? 6.5 : 5.5, 0, Math.PI * 2);
+          ctx.arc(sx, sy, (isSelected ? 6.5 : 5.5) * uiScale, 0, Math.PI * 2);
           ctx.fillStyle = color;
           ctx.fill();
           ctx.strokeStyle = "#0a0a0b";
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.5 * uiScale;
           ctx.stroke();
 
           // Short label badge next to dot
           const shortTag = `P${item.car.position || item.car.carId + 1} ${item.car.driverName.slice(0, 6)}`;
-          ctx.font = "600 10px 'JetBrains Mono', monospace";
+          ctx.font = `600 ${Math.round(10 * uiScale)}px 'JetBrains Mono', monospace`;
           const tw = ctx.measureText(shortTag).width;
-          const bx = sx + 8;
-          const by = sy - 7;
+          const bx = sx + 8 * uiScale;
+          const by = sy - 7 * uiScale;
           ctx.fillStyle = isSelected ? "rgba(225,6,0,0.88)" : "rgba(19,19,22,0.86)";
           ctx.strokeStyle = isSelected ? "#ff4b45" : "#2f2f38";
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.roundRect(bx, by, tw + 8, 15, 3);
+          ctx.roundRect(bx, by, tw + 8 * uiScale, 15 * uiScale, 3 * uiScale);
           ctx.fill();
           ctx.stroke();
 
           ctx.fillStyle = "#f4f4f5";
-          ctx.fillText(shortTag, bx + 4, by + 11);
+          ctx.fillText(shortTag, bx + 4 * uiScale, by + 11 * uiScale);
         }
       }
 
@@ -387,7 +388,7 @@ export function TrackMapCanvas({
           <CardTitle>Track Map</CardTitle>
         </div>
         <div className="flex items-center gap-2 shrink-0 min-w-0">
-          <span className="text-xs text-zinc-300 truncate max-w-[160px] sm:max-w-xs">
+          <span className="text-xs text-zinc-300 truncate max-w-[10rem] sm:max-w-xs">
             {displayTrackName}
           </span>
           {selectedCarId !== null && (
@@ -403,7 +404,7 @@ export function TrackMapCanvas({
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        <div ref={containerRef} className="relative h-[300px] sm:h-[360px] w-full select-none">
+        <div ref={containerRef} className="relative h-[18.75rem] sm:h-[21.5rem] w-full select-none">
           <canvas
             ref={canvasRef}
             onPointerMove={handlePointerMove}

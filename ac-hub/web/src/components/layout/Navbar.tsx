@@ -27,7 +27,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#26262b] bg-[#0a0a0b]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between px-3 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1800px] items-center justify-between px-3 sm:px-6">
         <div className="flex items-center gap-4 lg:gap-6">
           <NavLink to="/" className="flex items-center gap-2.5 group">
             <span className="flex h-7 w-7 items-center justify-center rounded bg-[#e10600] text-xs font-extrabold tracking-tighter text-white shadow-sm shadow-[#e10600]/30">
@@ -149,7 +149,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
           })}
           {serverInfo && (
             <div className="mt-2 flex items-center justify-between rounded-md border border-[#26262b] bg-[#131316] px-3 py-2 text-xs text-zinc-300">
-              <span className="truncate max-w-[200px]">{serverInfo.serverName}</span>
+              <span className="truncate max-w-[12.5rem]">{serverInfo.serverName}</span>
               <span className="tabular-telemetry text-zinc-100">
                 {serverInfo.connectedDrivers}/{serverInfo.maxClients} 在线
               </span>

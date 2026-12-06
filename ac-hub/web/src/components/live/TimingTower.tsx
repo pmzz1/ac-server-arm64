@@ -132,11 +132,11 @@ function MiniSectorGroups({
   return (
     <div className={cn("grid grid-cols-3", compact ? "gap-x-2" : "gap-x-3")}>
       {groups.map((grp, gi) => (
-        <div key={gi} className="flex items-center justify-end gap-[2px]">
+        <div key={gi} className="flex items-center justify-end gap-[0.125rem]">
           {grp.map((state, bi) => (
             <span
               key={bi}
-              className={cn("rounded-[1px]", compact ? "h-2.5 w-[3px]" : "h-3 w-[4px]")}
+              className={cn("rounded-[1px]", compact ? "h-2.5 w-[0.1875rem]" : "h-3 w-[0.25rem]")}
               style={{ backgroundColor: MINI_SECTOR_COLORS[state] ?? "#3f3f46" }}
             />
           ))}
@@ -197,7 +197,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
       ) : (
         <div className="divide-y divide-[#1f1f26]">
           {/* Desktop Column Header */}
-          <div className="hidden lg:grid lg:grid-cols-[156px_44px_78px_160px_128px_1fr_52px] lg:gap-3 lg:px-4 items-center bg-[#0b0b0e] py-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+          <div className="hidden lg:grid lg:grid-cols-[9.25rem_2.625rem_4.625rem_9.5rem_7.5rem_1fr_3.125rem] lg:gap-3 lg:px-4 items-center bg-[#0b0b0e] py-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">
             <div>POS / DRIVER</div>
             <div className="text-center">CHG</div>
             <div className="text-center">GEAR</div>
@@ -269,7 +269,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                 )}
               >
                 {/* Desktop Row (>= lg) */}
-                <div className="hidden lg:grid lg:grid-cols-[156px_44px_78px_160px_128px_1fr_52px] lg:gap-3 lg:px-4 items-center py-3">
+                <div className="hidden lg:grid lg:grid-cols-[9.25rem_2.625rem_4.625rem_9.5rem_7.5rem_1fr_3.125rem] lg:gap-3 lg:px-4 items-center py-3">
                   {/* 1. Position + Car Number + 3-letter Team Badge */}
                   <div className="flex items-center gap-2 min-w-0">
                     <span
@@ -392,7 +392,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                   </div>
 
                   {/* 6. 24 Mini Sectors + 2-Row Sector Times (Right-aligned) */}
-                  <div className="ml-auto w-full max-w-[290px] space-y-1">
+                  <div className="ml-auto w-full max-w-[17rem] space-y-1">
                     <MiniSectorGroups miniSectors={miniSectors} />
                     <div className="grid grid-cols-3 gap-x-3 text-right tabular-telemetry text-sm leading-tight">
                       <span className={cn(s1Color, s1Fallback && "opacity-75")}>

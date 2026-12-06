@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @theme {
+  --breakpoint-sm: 50rem;
+  --breakpoint-md: 60rem;
+  --breakpoint-lg: 80rem;
+  --breakpoint-xl: 100rem;
+  --breakpoint-2xl: 120rem;
+
   --color-bg-base: #0a0a0b;
   --color-surface: #131316;
   --color-surface-elevated: #1a1a1f;
@@ -17,12 +23,18 @@
 
 @layer base {
   html {
-    font-size: 17px;
+    font-size: 16px;
   }
 
-  @media (max-width: 640px) {
+  @media (min-width: 40rem) and (max-width: 49.999rem) {
     html {
-      font-size: 16px;
+      font-size: 17px;
+    }
+  }
+
+  @media (min-width: 50rem) {
+    html {
+      font-size: 21px;
     }
   }
 
@@ -39,15 +51,15 @@
   }
 
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
     background: #0a0a0b;
   }
   ::-webkit-scrollbar-thumb {
     background: #2e2e36;
-    border-radius: 3px;
+    border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
     background: #43434e;

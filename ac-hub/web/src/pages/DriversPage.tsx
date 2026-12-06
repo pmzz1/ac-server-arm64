@@ -96,7 +96,7 @@ export function DriversPage() {
                       >
                         {d.name}
                       </Link>
-                      <div className="tabular-telemetry text-xs text-zinc-400 truncate max-w-[180px]">
+                      <div className="tabular-telemetry text-xs text-zinc-400 truncate max-w-[10.5rem]">
                         {d.guid}
                       </div>
                     </TableCell>

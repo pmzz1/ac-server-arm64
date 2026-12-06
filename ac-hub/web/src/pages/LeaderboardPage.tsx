@@ -258,10 +258,10 @@ export function LeaderboardPage() {
                           </span>
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-1.5 min-w-[100px]">
+                          <div className="flex items-center gap-1.5 min-w-[6rem]">
                             <Link
                               to={`/drivers/${encodeURIComponent(entry.driverGuid)}`}
-                              className="font-semibold text-zinc-100 hover:text-[#ff4b45] hover:underline truncate max-w-[130px]"
+                              className="font-semibold text-zinc-100 hover:text-[#ff4b45] hover:underline truncate max-w-[7.75rem]"
                             >
                               {entry.driverName}
                             </Link>
