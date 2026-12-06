@@ -149,3 +149,63 @@ export const api = {
   getSettings: () => request<AdminSettings>("GET", "/api/admin/settings"),
   saveSettings: (settings: AdminSettings) => request<AdminSettings>("PUT", "/api/admin/settings", settings, true),
 };
+
+function buildMockCarPreviewSvg(model: string): string {
+  const safeLabel = model.replace(/^ks_/, "").replace(/_/g, " ").toUpperCase().slice(0, 28);
+  let hash = 0;
+  for (let i = 0; i < model.length; i++) {
+    hash = (hash * 31 + model.charCodeAt(i)) >>> 0;
+  }
+  const accents = ["#e10600", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2"];
+  const accent = accents[hash % accents.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#171920"/>
+        <stop offset="65%" stop-color="#101218"/>
+        <stop offset="100%" stop-color="#090a0d"/>
+      </linearGradient>
+      <radialGradient id="spot" cx="50%" cy="48%" r="48%">
+        <stop offset="0%" stop-color="${accent}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="${accent}" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="body" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#3f4554"/>
+        <stop offset="50%" stop-color="#717a8f"/>
+        <stop offset="100%" stop-color="#2c313d"/>
+      </linearGradient>
+    </defs>
+    <rect width="640" height="360" fill="url(#bg)"/>
+    <rect width="640" height="360" fill="url(#spot)"/>
+    <ellipse cx="320" cy="264" rx="220" ry="18" fill="#000000" fill-opacity="0.65"/>
+    <path d="M98 228 L122 204 L194 196 L262 154 L392 152 L462 188 L536 198 L548 220 L534 234 L486 234 A36 36 0 0 0 414 234 L226 234 A36 36 0 0 0 154 234 L106 234 Z" fill="url(#body)" stroke="${accent}" stroke-width="2.5"/>
+    <path d="M268 160 L384 159 L436 188 L244 188 Z" fill="#0f172a" fill-opacity="0.88"/>
+    <path d="M510 194 L538 170 L552 170 L536 198 Z" fill="${accent}"/>
+    <circle cx="190" cy="234" r="30" fill="#111318" stroke="#9ca3af" stroke-width="5"/>
+    <circle cx="190" cy="234" r="14" fill="#27272a" stroke="${accent}" stroke-width="2"/>
+    <circle cx="450" cy="234" r="30" fill="#111318" stroke="#9ca3af" stroke-width="5"/>
+    <circle cx="450" cy="234" r="14" fill="#27272a" stroke="${accent}" stroke-width="2"/>
+    <rect x="70" y="24" width="6" height="24" rx="2" fill="${accent}"/>
+    <text x="86" y="42" fill="#e5e7eb" font-family="monospace" font-size="16" font-weight="700">${safeLabel}</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+function buildMockCarBadgeSvg(model: string): string {
+  const letters = model.replace(/^ks_/, "").slice(0, 2).toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+    <circle cx="32" cy="32" r="29" fill="#131316" stroke="#e10600" stroke-width="3"/>
+    <text x="32" y="38" text-anchor="middle" fill="#f4f4f5" font-family="sans-serif" font-size="20" font-weight="800">${letters}</text>
+  </svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function getCarPreviewUrl(model: string): string {
+  if (IS_MOCK) return buildMockCarPreviewSvg(model);
+  return `/api/cars/${encodeURIComponent(model)}/preview`;
+}
+
+export function getCarBadgeUrl(model: string): string {
+  if (IS_MOCK) return buildMockCarBadgeSvg(model);
+  return `/api/cars/${encodeURIComponent(model)}/badge`;
+}

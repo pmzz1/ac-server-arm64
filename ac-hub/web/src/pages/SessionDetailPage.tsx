@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/DataDisplay";
 
 export function SessionDetailPage() {
-  useDocumentTitle("Session");
+  useDocumentTitle("场次详情");
   const { id = "" } = useParams();
   const decodedId = decodeURIComponent(id);
 
@@ -36,7 +36,11 @@ export function SessionDetailPage() {
   });
 
   if (isLoading) {
-    return <div className="py-16 text-center text-sm text-zinc-300">正在加载会话详情...</div>;
+    return (
+      <div className="py-16 text-center text-sm text-[var(--text-secondary)]">
+        正在加载场次详情...
+      </div>
+    );
   }
 
   if (!data) {
@@ -44,7 +48,7 @@ export function SessionDetailPage() {
       <EmptyState
         icon={Flag}
         title="未找到会话记录"
-        description="请检查会话链接是否正确，或返回实时遥测页面。"
+        description="请检查场次链接是否正确，或返回实时遥测页面。"
       />
     );
   }
@@ -54,7 +58,10 @@ export function SessionDetailPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-white">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
           <ArrowLeft className="h-3.5 w-3.5" /> 返回实时遥测
         </Link>
       </div>
@@ -67,29 +74,29 @@ export function SessionDetailPage() {
               <Badge variant="accent">
                 <Flag className="h-3 w-3" /> {sessionTypeLabel(session.type)}
               </Badge>
-              <span className="tabular-telemetry text-xs text-zinc-400 truncate">
+              <span className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
                 ID: {session.id}
               </span>
             </div>
-            <h1 className="text-lg sm:text-xl font-bold text-white">
+            <h1 className="text-lg sm:text-xl font-bold text-[var(--text-primary)]">
               {session.name} · {formatTrackName(session.trackName, session.trackId)}
             </h1>
           </div>
 
           <div className="flex flex-wrap gap-3 text-xs">
-            <div className="rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2.5">
-              <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wide text-zinc-400">
-                <Calendar className="h-3.5 w-3.5" /> DATE
+            <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5">
+              <div className="flex items-center gap-1.5 font-semibold tracking-wide text-[var(--text-muted)]">
+                <Calendar className="h-3.5 w-3.5" /> 时间
               </div>
-              <div className="mt-1 tabular-telemetry text-sm font-medium text-zinc-100">
+              <div className="mt-1 tabular-telemetry text-sm font-medium text-[var(--text-primary)]">
                 {formatTimestamp(session.startedAt)}
               </div>
             </div>
-            <div className="rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2.5">
-              <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wide text-zinc-400">
-                <Layers className="h-3.5 w-3.5" /> LAPS
+            <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5">
+              <div className="flex items-center gap-1.5 font-semibold tracking-wide text-[var(--text-muted)]">
+                <Layers className="h-3.5 w-3.5" /> 跑圈统计
               </div>
-              <div className="mt-1 tabular-telemetry text-sm font-medium text-zinc-100">
+              <div className="mt-1 tabular-telemetry text-sm font-medium text-[var(--text-primary)]">
                 {session.driverCount} 车手 · {session.lapCount} 圈
               </div>
             </div>
@@ -102,14 +109,14 @@ export function SessionDetailPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Flag className="size-4 text-[#e10600]" />
-            <CardTitle>Classification</CardTitle>
+            <CardTitle>成绩排名</CardTitle>
             <CountPill count={classification.length} />
           </div>
         </CardHeader>
         {classification.length === 0 ? (
           <EmptyState
             icon={Flag}
-            title="暂无分级成绩"
+            title="暂无成绩排名"
             description="本场会话暂未产生任何完整圈速排名。"
           />
         ) : (
@@ -117,12 +124,12 @@ export function SessionDetailPage() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-12">POS</TableHead>
-                <TableHead>DRIVER</TableHead>
-                <TableHead>CAR</TableHead>
+                <TableHead>车手</TableHead>
+                <TableHead>车型</TableHead>
                 <TableHead className="text-right">BEST</TableHead>
                 <TableHead className="text-right">GAP</TableHead>
                 <TableHead className="text-right">LAPS</TableHead>
-                <TableHead className="text-right">VALID</TableHead>
+                <TableHead className="text-right">有效圈</TableHead>
                 <TableHead className="text-right">CUTS</TableHead>
               </TableRow>
             </TableHeader>
@@ -132,10 +139,10 @@ export function SessionDetailPage() {
                   <TableCell className="tabular-telemetry font-bold">
                     <span
                       className={cn(
-                        "inline-flex h-6 w-6 items-center justify-center rounded text-xs",
+                        "inline-flex h-6 w-6 items-center justify-center rounded text-xs border",
                         row.rank === 1
-                          ? "bg-[#a855f7]/20 text-[#d8b4fe] border border-[#a855f7]/40"
-                          : "bg-[#1c1c22] text-zinc-200"
+                          ? "bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]"
+                          : "bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]"
                       )}
                     >
                       {row.rank}
@@ -144,27 +151,39 @@ export function SessionDetailPage() {
                   <TableCell>
                     <Link
                       to={`/drivers/${encodeURIComponent(row.driverGuid)}`}
-                      className="font-semibold text-zinc-100 hover:text-[#ff4b45] hover:underline"
+                      className="font-semibold text-[var(--text-primary)] hover:text-[var(--accent-text)] hover:underline"
                     >
                       {row.driverName}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-sm text-zinc-300">{row.carName || row.carModel}</TableCell>
+                  <TableCell className="text-sm text-[var(--text-secondary)]">
+                    {row.carName || row.carModel}
+                  </TableCell>
                   <TableCell
                     className={cn(
                       "text-right tabular-telemetry font-semibold",
-                      row.rank === 1 ? "text-[#a855f7]" : "text-white"
+                      row.rank === 1 ? "text-[var(--sector-purple)]" : "text-[var(--text-primary)]"
                     )}
                   >
                     {formatLapMs(row.bestLapMs)}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry text-zinc-300">
+                  <TableCell className="text-right tabular-telemetry text-[var(--text-secondary)]">
                     {row.rank === 1 ? "—" : formatGapMs(row.gapMs)}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry text-zinc-200">{row.totalLaps}</TableCell>
-                  <TableCell className="text-right tabular-telemetry text-[#22c55e]">{row.validLaps}</TableCell>
+                  <TableCell className="text-right tabular-telemetry text-[var(--text-primary)]">
+                    {row.totalLaps}
+                  </TableCell>
+                  <TableCell className="text-right tabular-telemetry text-[var(--sector-green)]">
+                    {row.validLaps}
+                  </TableCell>
                   <TableCell className="text-right tabular-telemetry">
-                    <span className={row.cuts > 0 ? "text-red-400" : "text-zinc-400"}>{row.cuts}</span>
+                    <span
+                      className={
+                        row.cuts > 0 ? "text-[var(--accent-text)] font-semibold" : "text-[var(--text-muted)]"
+                      }
+                    >
+                      {row.cuts}
+                    </span>
                   </TableCell>
                 </TableRow>
               ))}
@@ -178,7 +197,7 @@ export function SessionDetailPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Layers className="size-4 text-[#e10600]" />
-            <CardTitle>All Laps</CardTitle>
+            <CardTitle>全部跑圈</CardTitle>
             <CountPill count={laps.length} />
           </div>
         </CardHeader>
@@ -192,12 +211,12 @@ export function SessionDetailPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>DRIVER</TableHead>
-                <TableHead>CAR</TableHead>
+                <TableHead>车手</TableHead>
+                <TableHead>车型</TableHead>
                 <TableHead className="text-right">BEST</TableHead>
                 <TableHead className="text-right">S1 / S2 / S3</TableHead>
-                <TableHead className="text-center">STATUS</TableHead>
-                <TableHead className="text-right">DATE</TableHead>
+                <TableHead className="text-center">状态</TableHead>
+                <TableHead className="text-right">时间</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -206,16 +225,18 @@ export function SessionDetailPage() {
                   <TableCell>
                     <Link
                       to={`/drivers/${encodeURIComponent(lap.driverGuid)}`}
-                      className="font-medium text-zinc-100 hover:text-[#ff4b45] hover:underline"
+                      className="font-medium text-[var(--text-primary)] hover:text-[var(--accent-text)] hover:underline"
                     >
                       {lap.driverName}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-sm text-zinc-300">{lap.carName || lap.carModel}</TableCell>
-                  <TableCell className="text-right tabular-telemetry font-semibold text-white">
+                  <TableCell className="text-sm text-[var(--text-secondary)]">
+                    {lap.carName || lap.carModel}
+                  </TableCell>
+                  <TableCell className="text-right tabular-telemetry font-semibold text-[var(--text-primary)]">
                     {formatLapMs(lap.lapMs)}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry text-xs text-zinc-300 whitespace-nowrap">
+                  <TableCell className="text-right tabular-telemetry text-xs text-[var(--text-secondary)] whitespace-nowrap">
                     {formatSectorMs(lap.s1Ms)} / {formatSectorMs(lap.s2Ms)} / {formatSectorMs(lap.s3Ms)}
                   </TableCell>
                   <TableCell className="text-center">
@@ -227,7 +248,7 @@ export function SessionDetailPage() {
                       <Badge variant="yellow">Cut ({lap.cuts})</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry text-xs text-zinc-400">
+                  <TableCell className="text-right tabular-telemetry text-xs text-[var(--text-muted)]">
                     {formatTimestamp(lap.recordedAt)}
                   </TableCell>
                 </TableRow>

@@ -7,13 +7,19 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 
 export function Badge({ className, variant = "default", ...props }: BadgeProps) {
   const styles: Record<NonNullable<BadgeProps["variant"]>, string> = {
-    default: "bg-zinc-800/90 text-zinc-200 border-zinc-700/80",
-    accent: "bg-[#e10600]/15 text-[#ff4b45] border-[#e10600]/40",
-    purple: "bg-[#a855f7]/15 text-[#c084fc] border-[#a855f7]/40",
-    green: "bg-[#22c55e]/15 text-[#4ade80] border-[#22c55e]/40",
-    yellow: "bg-[#eab308]/15 text-[#facc15] border-[#eab308]/40",
-    red: "bg-red-500/15 text-red-400 border-red-500/40",
-    outline: "bg-transparent text-zinc-300 border-[#2e2e36]",
+    default:
+      "bg-[var(--badge-default-bg)] text-[var(--badge-default-text)] border-[var(--badge-default-border)]",
+    accent:
+      "bg-[var(--badge-accent-bg)] text-[var(--badge-accent-text)] border-[var(--badge-accent-border)]",
+    purple:
+      "bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]",
+    green:
+      "bg-[var(--badge-green-bg)] text-[var(--badge-green-text)] border-[var(--badge-green-border)]",
+    yellow:
+      "bg-[var(--badge-yellow-bg)] text-[var(--badge-yellow-text)] border-[var(--badge-yellow-border)]",
+    red:
+      "bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]",
+    outline: "bg-transparent text-[var(--text-secondary)] border-[var(--border-strong)]",
   };
 
   return (

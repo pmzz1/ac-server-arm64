@@ -3,6 +3,7 @@ import uPlot from "uplot";
 import { TrendingUp } from "lucide-react";
 import type { DriverProgressionPoint } from "@/api/types";
 import { formatLapMs } from "@/lib/format";
+import { useTheme } from "@/lib/theme";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 interface DriverProgressionChartProps {
@@ -10,6 +11,7 @@ interface DriverProgressionChartProps {
 }
 
 export function DriverProgressionChart({ points }: DriverProgressionChartProps) {
+  const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const chartData = useMemo(() => {
@@ -36,10 +38,11 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
     const el = containerRef.current;
     if (!el || chartData.xs.length === 0) return;
 
-    const isDesktop = () => window.matchMedia("(min-width: 50rem)").matches;
-    const scaleFactor = isDesktop() ? 1.25 : 1;
+    const isLight = theme === "light";
+    const isDesktop = () => window.matchMedia("(min-width: 55rem)").matches;
+    const desktop = isDesktop();
     const getWidth = () => Math.max(260, el.clientWidth || 320);
-    const getHeight = () => Math.round(260 * (isDesktop() ? 1.25 : 1));
+    const getHeight = () => (isDesktop() ? 350 : 260);
 
     const minTs = chartData.xs[0];
     const maxTs = chartData.xs[chartData.xs.length - 1];
@@ -47,17 +50,20 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
     const fixedMinX = minTs - 1800;
     const fixedMaxX = maxTs + 1800;
 
-    const axisFont = `${Math.round(11 * scaleFactor)}px 'JetBrains Mono', monospace`;
+    const axisFont = desktop
+      ? "15px 'JetBrains Mono', monospace"
+      : "11px 'JetBrains Mono', monospace";
+    const axisStroke = isLight ? "#4b5563" : "#71717a";
+    const gridStroke = isLight ? "#e5e7eb" : "rgba(255,255,255,0.05)";
+    const tickStroke = isLight ? "#d1d5db" : "#27272a";
+    const pointOutline = isLight ? "#ffffff" : "#0a0a0b";
+    const validColor = isLight ? "#15803d" : "#22c55e";
+    const invalidColor = isLight ? "#dc2626" : "#ef4444";
 
     const opts: uPlot.Options = {
       width: getWidth(),
       height: getHeight(),
-      padding: [
-        Math.round(14 * scaleFactor),
-        Math.round(16 * scaleFactor),
-        Math.round(8 * scaleFactor),
-        Math.round(8 * scaleFactor),
-      ],
+      padding: desktop ? [18, 22, 10, 10] : [14, 16, 8, 8],
       cursor: {
         drag: { x: true, y: false },
       },
@@ -77,16 +83,16 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
       },
       axes: [
         {
-          stroke: "#71717a",
-          grid: { stroke: "rgba(255,255,255,0.05)", width: 1 },
-          ticks: { stroke: "#27272a" },
+          stroke: axisStroke,
+          grid: { stroke: gridStroke, width: 1 },
+          ticks: { stroke: tickStroke },
           font: axisFont,
         },
         {
-          stroke: "#71717a",
-          grid: { stroke: "rgba(255,255,255,0.05)", width: 1 },
-          ticks: { stroke: "#27272a" },
-          size: Math.round(68 * scaleFactor),
+          stroke: axisStroke,
+          grid: { stroke: gridStroke, width: 1 },
+          ticks: { stroke: tickStroke },
+          size: desktop ? 92 : 68,
           font: axisFont,
           values: (_u, vals) => vals.map((v) => formatLapMs(v * 1000)),
         },
@@ -97,27 +103,27 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
         },
         {
           label: "有效圈",
-          stroke: "#22c55e",
-          width: 2 * scaleFactor,
+          stroke: validColor,
+          width: desktop ? 2.5 : 2,
           spanGaps: true,
           points: {
             show: true,
-            size: Math.round(6 * scaleFactor),
-            fill: "#22c55e",
-            stroke: "#0a0a0b",
+            size: desktop ? 8 : 6,
+            fill: validColor,
+            stroke: pointOutline,
             width: 1.5,
           },
           value: (_u, v) => (v == null ? "—" : formatLapMs(v * 1000)),
         },
         {
           label: "无效圈 (Cut)",
-          stroke: "#ef4444",
+          stroke: invalidColor,
           width: 0,
           points: {
             show: true,
-            size: Math.round(7 * scaleFactor),
-            fill: "#ef4444",
-            stroke: "#0a0a0b",
+            size: desktop ? 9 : 7,
+            fill: invalidColor,
+            stroke: pointOutline,
             width: 1.5,
           },
           value: (_u, v) => (v == null ? "—" : `${formatLapMs(v * 1000)} (无效)`),
@@ -143,7 +149,7 @@ export function DriverProgressionChart({ points }: DriverProgressionChartProps) 
       observer.disconnect();
       plot.destroy();
     };
-  }, [chartData]);
+  }, [chartData, theme]);
 
   if (points.length === 0) {
     return (

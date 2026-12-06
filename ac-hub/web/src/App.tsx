@@ -87,9 +87,9 @@ function AppShell() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] flex flex-col">
       <Navbar wsConnected={wsConnected} />
-      <main className="mx-auto w-full max-w-[1800px] flex-1 px-3 py-4 sm:px-6 sm:py-5">
+      <main className="mx-auto w-full max-w-[1980px] flex-1 px-3 py-4 sm:px-6 sm:py-5">
         <Routes>
           <Route path="/" element={<LivePage liveState={liveState} wsConnected={wsConnected} />} />
           <Route path="/leaderboard" element={<LeaderboardPage />} />

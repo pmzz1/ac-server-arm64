@@ -82,7 +82,7 @@ export function NotifiersTab() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-zinc-300 leading-relaxed">
+        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
           配置 Discord、OneBot QQ 群或 Webhook 推送新纪录与比赛战报。
         </p>
         <Button size="sm" variant="primary" onClick={openNew}>
@@ -92,11 +92,12 @@ export function NotifiersTab() {
 
       {msg && (
         <div
-          className={`rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed ${
-            msg.ok
-              ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
-              : "border-red-500/40 bg-red-950/50 text-red-300"
-          }`}
+          className="rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed"
+          style={{
+            backgroundColor: msg.ok ? "var(--alert-ok-bg)" : "var(--alert-err-bg)",
+            borderColor: msg.ok ? "var(--alert-ok-border)" : "var(--alert-err-border)",
+            color: msg.ok ? "var(--alert-ok-text)" : "var(--alert-err-text)",
+          }}
         >
           {msg.text}
         </div>
@@ -106,13 +107,13 @@ export function NotifiersTab() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <BellRing className="size-4 text-[#e10600]" />
-            <CardTitle>Notifications</CardTitle>
+            <CardTitle>推送通道</CardTitle>
             <CountPill count={notifiers.length} />
           </div>
         </CardHeader>
         <CardContent className="p-4 sm:p-5 space-y-3">
           {isLoading ? (
-            <div className="py-8 text-center text-sm text-zinc-300">加载中...</div>
+            <div className="py-8 text-center text-sm text-[var(--text-secondary)]">加载中...</div>
           ) : notifiers.length === 0 ? (
             <EmptyState
               icon={BellRing}
@@ -123,7 +124,7 @@ export function NotifiersTab() {
             notifiers.map((n) => (
               <div
                 key={n.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-[#26262b] bg-[#0a0a0b] p-3.5 text-sm"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 text-sm"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -131,9 +132,13 @@ export function NotifiersTab() {
                     <Badge variant={n.enabled ? "green" : "outline"}>
                       {n.enabled ? "已启用" : "已停用"}
                     </Badge>
-                    {n.target && <span className="text-zinc-200 font-medium">目标: {n.target}</span>}
+                    {n.target && (
+                      <span className="text-[var(--text-primary)] font-medium">目标: {n.target}</span>
+                    )}
                   </div>
-                  <div className="tabular-telemetry text-xs text-zinc-400 truncate">{n.url}</div>
+                  <div className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
+                    {n.url}
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {n.events.map((ev) => (
                       <Badge key={ev} variant="outline">
@@ -183,8 +188,8 @@ export function NotifiersTab() {
             className="space-y-3.5 text-sm"
           >
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Type
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                通道类型
               </label>
               <Select
                 value={editing.kind}
@@ -198,8 +203,8 @@ export function NotifiersTab() {
               </Select>
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Webhook URL
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                回调 URL
               </label>
               <Input
                 value={editing.url}
@@ -210,7 +215,7 @@ export function NotifiersTab() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                   Token
                 </label>
                 <Input
@@ -219,8 +224,8 @@ export function NotifiersTab() {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                  Target
+                <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                  目标
                 </label>
                 <Input
                   value={editing.target}
@@ -230,8 +235,8 @@ export function NotifiersTab() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Events
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                订阅事件
               </label>
               <div className="flex flex-wrap gap-2">
                 {EVENT_OPTIONS.map((ev) => {
@@ -243,8 +248,8 @@ export function NotifiersTab() {
                       onClick={() => toggleEvent(ev.id)}
                       className={`rounded border px-2.5 py-1 text-xs cursor-pointer ${
                         active
-                          ? "border-[#e10600] bg-[#e10600]/20 text-white"
-                          : "border-[#26262b] bg-[#0a0a0b] text-zinc-300"
+                          ? "border-[#e10600] bg-[#e10600] text-white"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
                       }`}
                     >
                       {ev.label}
@@ -262,7 +267,7 @@ export function NotifiersTab() {
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-[#26262b]">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
               <Button variant="ghost" onClick={() => setEditing(null)}>
                 取消
               </Button>

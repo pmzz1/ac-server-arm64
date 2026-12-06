@@ -114,11 +114,12 @@ export function OverviewTab() {
     <div className="space-y-5">
       {feedback && (
         <div
-          className={`rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed ${
-            feedback.ok
-              ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
-              : "border-red-500/40 bg-red-950/50 text-red-300"
-          }`}
+          className="rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed"
+          style={{
+            backgroundColor: feedback.ok ? "var(--alert-ok-bg)" : "var(--alert-err-bg)",
+            borderColor: feedback.ok ? "var(--alert-ok-border)" : "var(--alert-err-border)",
+            color: feedback.ok ? "var(--alert-ok-text)" : "var(--alert-err-text)",
+          }}
         >
           {feedback.text}
         </div>
@@ -130,44 +131,51 @@ export function OverviewTab() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Server className="size-4 text-[#e10600]" />
-              <CardTitle>Server</CardTitle>
+              <CardTitle>服务器进程</CardTitle>
             </div>
             <Badge variant={managed ? "green" : "yellow"}>
-              {managed ? "Managed" : "Observer"}
+              {managed ? "托管模式" : "观察模式"}
             </Badge>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                  STATUS
+              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                <div className="text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                  状态
                 </div>
-                <div className="mt-1 text-sm font-semibold text-white">
+                <div className="mt-1 text-sm font-semibold text-[var(--text-primary)]">
                   {status?.running ? "运行中" : "外部托管"}
                 </div>
               </div>
-              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                  PID / RESTARTS
+              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                <div className="text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                  PID / 重启次数
                 </div>
-                <div className="mt-1 tabular-telemetry text-sm font-semibold text-white">
+                <div className="mt-1 tabular-telemetry text-sm font-semibold text-[var(--text-primary)]">
                   {status?.pid || "—"}
-                  <span className="text-zinc-500"> / </span>
+                  <span className="text-[var(--text-muted)]"> / </span>
                   {status?.restarts ?? 0}
                 </div>
               </div>
-              <div className="rounded border border-[#26262b] bg-[#0a0a0b] p-3 col-span-2">
-                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                  UPTIME
+              <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 col-span-2">
+                <div className="text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                  运行时长
                 </div>
-                <div className="mt-1 tabular-telemetry text-sm font-semibold text-white">
+                <div className="mt-1 tabular-telemetry text-sm font-semibold text-[var(--text-primary)]">
                   {formatDurationSec(status?.uptimeSec ?? 0)}
                 </div>
               </div>
             </div>
 
             {status?.lastError && (
-              <div className="rounded border border-red-800/50 bg-red-950/40 p-2.5 text-sm text-red-300 leading-relaxed">
+              <div
+                className="rounded border p-2.5 text-sm leading-relaxed"
+                style={{
+                  backgroundColor: "var(--alert-err-bg)",
+                  borderColor: "var(--alert-err-border)",
+                  color: "var(--alert-err-text)",
+                }}
+              >
                 最近错误: {status.lastError}
               </div>
             )}
@@ -209,7 +217,7 @@ export function OverviewTab() {
           <CardHeader className="flex-wrap">
             <div className="flex items-center gap-2">
               <SkipForward className="size-4 text-[#e10600]" />
-              <CardTitle>Session Control</CardTitle>
+              <CardTitle>会话控制</CardTitle>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -263,12 +271,12 @@ export function OverviewTab() {
             </form>
 
             <div>
-              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                <span>ONLINE DRIVERS</span>
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                <span>在线车手</span>
                 <CountPill count={connectedCars.length} />
               </div>
               {connectedCars.length === 0 ? (
-                <div className="rounded border border-[#24242b] bg-[#0a0a0b]">
+                <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
                   <EmptyState
                     icon={Users}
                     title="暂无在线车手"
@@ -281,13 +289,15 @@ export function OverviewTab() {
                   {connectedCars.map((c) => (
                     <div
                       key={c.carId}
-                      className="flex items-center justify-between gap-2 rounded border border-[#24242b] bg-[#0a0a0b] px-3 py-2.5 text-sm"
+                      className="flex items-center justify-between gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5 text-sm"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-zinc-100 truncate">
+                        <div className="font-semibold text-[var(--text-primary)] truncate">
                           #{c.carId} {c.driverName}
                         </div>
-                        <div className="text-xs text-zinc-400 truncate">{c.carName || c.carModel}</div>
+                        <div className="text-xs text-[var(--text-muted)] truncate">
+                          {c.carName || c.carModel}
+                        </div>
                       </div>
                       <Button
                         size="sm"
@@ -311,9 +321,9 @@ export function OverviewTab() {
         <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <Terminal className="size-4 text-[#e10600]" />
-            <CardTitle>Console</CardTitle>
+            <CardTitle>实时日志</CardTitle>
             <Badge variant={logsConnected ? "green" : "yellow"}>
-              {logsConnected ? "CONNECTED" : "RECONNECTING"}
+              {logsConnected ? "已连接" : "重连中"}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
@@ -331,7 +341,8 @@ export function OverviewTab() {
         </CardHeader>
         <div
           ref={logBoxRef}
-          className="h-72 overflow-y-auto bg-[#070708] p-4 font-mono text-xs leading-6 text-zinc-300"
+          className="h-72 overflow-y-auto p-4 font-mono text-xs leading-6"
+          style={{ backgroundColor: "var(--console-bg)", color: "var(--console-text)" }}
         >
           {logs.length === 0 ? (
             <EmptyState
@@ -342,7 +353,7 @@ export function OverviewTab() {
             />
           ) : (
             logs.map((line, i) => (
-              <div key={i} className="whitespace-pre-wrap break-all hover:bg-white/5 px-1 rounded">
+              <div key={i} className="whitespace-pre-wrap break-all hover:bg-[var(--bg-hover)] px-1 rounded">
                 {line}
               </div>
             ))

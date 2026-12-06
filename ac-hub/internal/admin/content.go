@@ -22,12 +22,34 @@ import (
 
 const maxChunkSize = 32 * 1024 * 1024 // 32MB
 
+type carSpecs struct {
+	BHP          string `json:"bhp,omitempty"`
+	Torque       string `json:"torque,omitempty"`
+	Weight       string `json:"weight,omitempty"`
+	TopSpeed     string `json:"topSpeed,omitempty"`
+	Acceleration string `json:"acceleration,omitempty"`
+	PwRatio      string `json:"pwratio,omitempty"`
+}
+
+func (s carSpecs) isEmpty() bool {
+	return strings.TrimSpace(s.BHP) == "" &&
+		strings.TrimSpace(s.Torque) == "" &&
+		strings.TrimSpace(s.Weight) == "" &&
+		strings.TrimSpace(s.TopSpeed) == "" &&
+		strings.TrimSpace(s.Acceleration) == "" &&
+		strings.TrimSpace(s.PwRatio) == ""
+}
+
 type contentCar struct {
-	Model      string   `json:"model"`
-	Name       string   `json:"name"`
-	Brand      string   `json:"brand"`
-	Skins      []string `json:"skins"`
-	HasDataAcd bool     `json:"hasDataAcd"`
+	Model      string    `json:"model"`
+	Name       string    `json:"name"`
+	Brand      string    `json:"brand"`
+	Class      string    `json:"class,omitempty"`
+	Specs      *carSpecs `json:"specs,omitempty"`
+	Skins      []string  `json:"skins"`
+	HasDataAcd bool      `json:"hasDataAcd"`
+	HasPreview bool      `json:"hasPreview"`
+	HasBadge   bool      `json:"hasBadge"`
 }
 
 type contentTrack struct {
@@ -46,8 +68,62 @@ type contentResponse struct {
 }
 
 type uiCarJSON struct {
-	Name  string `json:"name"`
-	Brand string `json:"brand"`
+	Name  any             `json:"name"`
+	Brand any             `json:"brand"`
+	Class any             `json:"class"`
+	Specs json.RawMessage `json:"specs"`
+}
+
+func flexJSONString(v any) string {
+	switch val := v.(type) {
+	case string:
+		return strings.TrimSpace(val)
+	case json.Number:
+		return strings.TrimSpace(val.String())
+	case float64:
+		return strings.TrimSpace(strconv.FormatFloat(val, 'f', -1, 64))
+	case int:
+		return strconv.Itoa(val)
+	default:
+		return ""
+	}
+}
+
+func parseCarSpecs(raw json.RawMessage) *carSpecs {
+	if len(raw) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil || len(obj) == 0 {
+		return nil
+	}
+	var sp carSpecs
+	for k, v := range obj {
+		s := flexJSONString(v)
+		if s == "" {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "bhp":
+			sp.BHP = s
+		case "torque":
+			sp.Torque = s
+		case "weight":
+			sp.Weight = s
+		case "topspeed":
+			sp.TopSpeed = s
+		case "acceleration":
+			sp.Acceleration = s
+		case "pwratio":
+			sp.PwRatio = s
+		}
+	}
+	if sp.isEmpty() {
+		return nil
+	}
+	return &sp
 }
 
 type uiTrackJSON struct {
@@ -84,14 +160,17 @@ func scanCars(carsDir string) []contentCar {
 			Brand:      "",
 			Skins:      make([]string, 0),
 			HasDataAcd: fileExists(filepath.Join(carDir, "data.acd")),
+			HasBadge:   regularFileNoSymlink(carDir, "ui", "badge.png"),
 		}
 
 		var meta uiCarJSON
 		if err := readACJSON(filepath.Join(carDir, "ui", "ui_car.json"), &meta); err == nil {
-			if strings.TrimSpace(meta.Name) != "" {
-				car.Name = meta.Name
+			if n := flexJSONString(meta.Name); n != "" {
+				car.Name = n
 			}
-			car.Brand = meta.Brand
+			car.Brand = flexJSONString(meta.Brand)
+			car.Class = flexJSONString(meta.Class)
+			car.Specs = parseCarSpecs(meta.Specs)
 		}
 
 		if skinEntries, err := os.ReadDir(filepath.Join(carDir, "skins")); err == nil {
@@ -102,6 +181,7 @@ func scanCars(carsDir string) []contentCar {
 			}
 			sort.Strings(car.Skins)
 		}
+		car.HasPreview = hasCarPreview(carDir, car.Skins)
 
 		result = append(result, car)
 	}
@@ -128,6 +208,46 @@ func fileExists(p string) bool {
 func dirExists(p string) bool {
 	info, err := os.Stat(p)
 	return err == nil && info.IsDir()
+}
+
+var previewFileNames = []string{"preview.jpg", "preview.png", "preview.webp"}
+
+func regularFileNoSymlink(baseDir string, relParts ...string) bool {
+	if info, err := os.Lstat(baseDir); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	cur := baseDir
+	for i, part := range relParts {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return false
+		}
+		if i < len(relParts)-1 {
+			if !info.IsDir() {
+				return false
+			}
+		} else if !info.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
+}
+
+func hasCarPreview(carDir string, sortedSkins []string) bool {
+	for _, name := range previewFileNames {
+		if regularFileNoSymlink(carDir, "ui", name) {
+			return true
+		}
+	}
+	for _, skin := range sortedSkins {
+		for _, name := range previewFileNames {
+			if regularFileNoSymlink(carDir, "skins", skin, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func scanTracks(tracksDir string) []contentTrack {

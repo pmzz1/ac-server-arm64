@@ -16,10 +16,10 @@ export function EmptyState({ icon: Icon, title, description, className }: EmptyS
         className
       )}
     >
-      <Icon className="size-8 text-zinc-500" />
-      <p className="text-base font-medium text-zinc-300">{title}</p>
+      <Icon className="size-8 text-[var(--text-muted)]" />
+      <p className="text-base font-medium text-[var(--text-secondary)]">{title}</p>
       {description && (
-        <p className="max-w-md text-sm text-zinc-400 leading-relaxed">{description}</p>
+        <p className="max-w-md text-sm text-[var(--text-muted)] leading-relaxed">{description}</p>
       )}
     </div>
   );

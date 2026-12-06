@@ -4,6 +4,7 @@ import {
   AlertCircle,
   AlertTriangle,
   BookmarkPlus,
+  Car,
   Check,
   ChevronDown,
   CloudSun,
@@ -18,8 +19,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { api } from "@/api/client";
+import { api, getCarBadgeUrl, getCarPreviewUrl } from "@/api/client";
 import type {
+  ContentCar,
   ContentTrack,
   ServerFullConfig,
   ServerSessionBlock,
@@ -68,6 +70,29 @@ interface TrackGroup {
   allUnready: boolean;
 }
 
+function CarSilhouetteFallback() {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-subtle)] text-[var(--text-muted)]">
+      <svg
+        viewBox="0 0 240 100"
+        className="w-40 h-16 text-[var(--text-muted)]"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M22 68 L34 54 L68 50 L98 30 L152 30 L182 48 L216 54 L222 66 L212 72 L192 72 A15 15 0 0 0 162 72 L78 72 A15 15 0 0 0 48 72 L26 72 Z"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <circle cx="63" cy="72" r="11" stroke="currentColor" strokeWidth="2.5" />
+        <circle cx="177" cy="72" r="11" stroke="currentColor" strokeWidth="2.5" />
+      </svg>
+      <span className="text-xs">暂无预览图</span>
+    </div>
+  );
+}
+
 export function ConfigTab({ managed }: { managed: boolean }) {
   const queryClient = useQueryClient();
   const { data: remoteCfg, isLoading } = useQuery({
@@ -88,6 +113,9 @@ export function ConfigTab({ managed }: { managed: boolean }) {
   const [trackDropdownOpen, setTrackDropdownOpen] = useState(false);
   const [trackSearch, setTrackSearch] = useState("");
   const [carSearch, setCarSearch] = useState("");
+  const [previewModel, setPreviewModel] = useState("");
+  const [previewImgError, setPreviewImgError] = useState(false);
+  const [badgeImgError, setBadgeImgError] = useState(false);
   const [customTyreInput, setCustomTyreInput] = useState("");
   const [customWeatherIdx, setCustomWeatherIdx] = useState<Record<number, boolean>>({});
   const [feedback, setFeedback] = useState<{
@@ -152,9 +180,9 @@ export function ConfigTab({ managed }: { managed: boolean }) {
   }, [trackGroups, trackSearch]);
 
   const carMap = useMemo(() => {
-    const m = new Map<string, { name: string; brand: string; hasDataAcd: boolean }>();
+    const m = new Map<string, ContentCar>();
     for (const c of content?.cars ?? []) {
-      m.set(c.model, { name: c.name, brand: c.brand, hasDataAcd: c.hasDataAcd !== false });
+      m.set(c.model, c);
     }
     return m;
   }, [content?.cars]);
@@ -172,6 +200,18 @@ export function ConfigTab({ managed }: { managed: boolean }) {
       );
     });
   }, [content?.cars, carSearch]);
+
+  const activePreviewModel = useMemo(() => {
+    if (previewModel && (carMap.has(previewModel) || cfg?.server.cars.includes(previewModel))) {
+      return previewModel;
+    }
+    return cfg?.server.cars[0] || filteredCars[0]?.model || content?.cars[0]?.model || "";
+  }, [previewModel, carMap, cfg?.server.cars, filteredCars, content?.cars]);
+
+  useEffect(() => {
+    setPreviewImgError(false);
+    setBadgeImgError(false);
+  }, [activePreviewModel]);
 
   const notifySuccess = (text: string) => {
     setFeedback({ type: "success", text });
@@ -220,7 +260,11 @@ export function ConfigTab({ managed }: { managed: boolean }) {
   });
 
   if (isLoading || !cfg) {
-    return <div className="py-12 text-center text-sm text-zinc-300">正在加载服务器配置...</div>;
+    return (
+      <div className="py-12 text-center text-sm text-[var(--text-secondary)]">
+        正在加载服务器配置...
+      </div>
+    );
   }
 
   const updateServer = <K extends keyof ServerFullConfig["server"]>(
@@ -281,10 +325,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
       new Set(target.entryList.map((s) => s.model).filter((m) => !allowedSet.has(m)))
     );
     if (mismatched.length > 0) {
-      notifyError(
-        `Entry List 中存在未允许的车型: ${mismatched.join(", ")}。`,
-        true
-      );
+      notifyError(`Entry List 中存在未允许的车型: ${mismatched.join(", ")}。`, true);
       return false;
     }
     return true;
@@ -345,10 +386,22 @@ export function ConfigTab({ managed }: { managed: boolean }) {
     cfg.entryList.length > 0 &&
     cfg.server.maxClients > cfg.entryList.length;
 
+  const previewCar: ContentCar | null = activePreviewModel
+    ? carMap.get(activePreviewModel) ?? {
+        model: activePreviewModel,
+        name: "",
+        brand: "",
+        skins: [],
+        hasDataAcd: true,
+        hasPreview: false,
+        hasBadge: false,
+      }
+    : null;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-zinc-300 leading-relaxed">
+        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
           基于服务端扫描内容配置赛道、车型、轮胎与比赛规则，保存前会自动校验匹配性。
         </p>
         <Button variant="primary" disabled={saveConfigMutation.isPending} onClick={handleSave}>
@@ -360,12 +413,15 @@ export function ConfigTab({ managed }: { managed: boolean }) {
       {/* Feedback / Blocking Error Banner */}
       {feedback && (
         <div
-          className={cn(
-            "flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border px-4 py-3 text-sm font-medium leading-relaxed",
-            feedback.type === "success"
-              ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
-              : "border-red-500/50 bg-red-950/60 text-red-200"
-          )}
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border px-4 py-3 text-sm font-medium leading-relaxed"
+          style={{
+            backgroundColor:
+              feedback.type === "success" ? "var(--alert-ok-bg)" : "var(--alert-err-bg)",
+            borderColor:
+              feedback.type === "success" ? "var(--alert-ok-border)" : "var(--alert-err-border)",
+            color:
+              feedback.type === "success" ? "var(--alert-ok-text)" : "var(--alert-err-text)",
+          }}
         >
           <div className="flex items-start gap-2 min-w-0">
             <AlertCircle className="size-4 shrink-0 mt-1" />
@@ -378,7 +434,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               onClick={handleAutoGenerateEntryList}
               className="shrink-0"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#eab308]" /> 生成 Entry List
+              <Sparkles className="h-3.5 w-3.5 text-[var(--sector-yellow)]" /> 生成 Entry List
             </Button>
           )}
         </div>
@@ -386,9 +442,16 @@ export function ConfigTab({ managed }: { managed: boolean }) {
 
       {/* Non-blocking Capacity Warning Banner */}
       {showCapacityWarning && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border border-[#eab308]/45 bg-[#eab308]/10 px-4 py-3 text-sm text-[#fde047] leading-relaxed">
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-md border px-4 py-3 text-sm leading-relaxed"
+          style={{
+            backgroundColor: "var(--alert-warn-bg)",
+            borderColor: "var(--alert-warn-border)",
+            color: "var(--alert-warn-text)",
+          }}
+        >
           <div className="flex items-start gap-2 min-w-0">
-            <AlertTriangle className="size-4 shrink-0 mt-1 text-[#eab308]" />
+            <AlertTriangle className="size-4 shrink-0 mt-1" />
             <span>
               最大人数 <strong className="tabular-telemetry">{cfg.server.maxClients}</strong> 超过 Entry List 车位数{" "}
               <strong className="tabular-telemetry">{cfg.entryList.length}</strong>，实际最多{" "}
@@ -401,7 +464,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             onClick={handleAutoGenerateEntryList}
             className="shrink-0"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#eab308]" /> 生成 Entry List
+            <Sparkles className="h-3.5 w-3.5 text-[var(--sector-yellow)]" /> 生成 Entry List
           </Button>
         </div>
       )}
@@ -411,7 +474,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <BookmarkPlus className="size-4 text-[#e10600]" />
-            <CardTitle>Presets</CardTitle>
+            <CardTitle>赛事预设</CardTitle>
             <CountPill count={presets.length} />
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -446,11 +509,13 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               {presets.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between gap-2 rounded border border-[#26262b] bg-[#0a0a0b] px-3 py-2.5 text-sm"
+                  className="flex items-center justify-between gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5 text-sm"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-zinc-100 truncate">{p.name}</div>
-                    <div className="text-xs text-zinc-400">更新于 {formatTimestamp(p.updatedAt)}</div>
+                    <div className="font-semibold text-[var(--text-primary)] truncate">{p.name}</div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      更新于 {formatTimestamp(p.updatedAt)}
+                    </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Button
@@ -468,7 +533,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                       disabled={deletePresetMutation.isPending}
                       onClick={() => deletePresetMutation.mutate(p.id)}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-red-400" />
+                      <Trash2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                     </Button>
                   </div>
                 </div>
@@ -483,7 +548,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Settings2 className="size-4 text-[#e10600]" />
-            <CardTitle>General</CardTitle>
+            <CardTitle>基础与辅助设置</CardTitle>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -491,7 +556,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div className="sm:col-span-2">
               <label
                 title="NAME"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 服务器名称
               </label>
@@ -500,7 +565,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="PASSWORD"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 进服密码
               </label>
@@ -512,7 +577,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="ADMIN_PASSWORD"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 Admin 密码
               </label>
@@ -527,14 +592,14 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div className="relative sm:col-span-2" ref={trackDropdownRef}>
               <label
                 title="TRACK"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 赛道
               </label>
               <button
                 type="button"
                 onClick={() => setTrackDropdownOpen((o) => !o)}
-                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[#26262b] bg-[#0a0a0b] px-3 text-left text-sm text-zinc-100 hover:border-zinc-500 focus:border-[#e10600] focus:outline-none cursor-pointer"
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-base)] px-3 text-left text-sm text-[var(--text-primary)] hover:border-[var(--border-strong)] focus:border-[#e10600] focus:outline-none cursor-pointer"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="truncate font-medium">
@@ -542,7 +607,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                       ? selectedTrackGroup.displayName
                       : prettyContentName(cfg.server.track)}
                   </span>
-                  <span className="tabular-telemetry text-xs text-zinc-400 truncate">
+                  <span className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
                     {cfg.server.track}
                   </span>
                   {!selectedTrackGroup && cfg.server.track && (
@@ -551,14 +616,14 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                     </Badge>
                   )}
                 </div>
-                <ChevronDown className="h-4 w-4 text-zinc-400 shrink-0" />
+                <ChevronDown className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
               </button>
 
               {trackDropdownOpen && (
-                <div className="absolute left-0 right-0 z-30 mt-1 rounded-md border border-[#32323c] bg-[#131316] shadow-2xl">
-                  <div className="border-b border-[#26262b] p-2">
+                <div className="absolute left-0 right-0 z-30 mt-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl">
+                  <div className="border-b border-[var(--border-subtle)] p-2">
                     <div className="relative">
-                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-zinc-500" />
+                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
                       <Input
                         value={trackSearch}
                         onChange={(e) => setTrackSearch(e.target.value)}
@@ -570,7 +635,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                   </div>
                   <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
                     {filteredTrackGroups.length === 0 ? (
-                      <div className="py-4 text-center text-sm text-zinc-400">无匹配赛道</div>
+                      <div className="py-4 text-center text-sm text-[var(--text-muted)]">无匹配赛道</div>
                     ) : (
                       filteredTrackGroups.map((g) => {
                         const isSelected = g.track === cfg.server.track;
@@ -599,15 +664,15 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                             className={cn(
                               "flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-sm transition-colors",
                               g.allUnready
-                                ? "bg-zinc-900/50 cursor-not-allowed text-zinc-400"
+                                ? "bg-[var(--bg-elevated)] cursor-not-allowed text-[var(--text-muted)]"
                                 : isSelected
-                                  ? "bg-[#e10600]/20 text-white cursor-pointer"
-                                  : "text-zinc-200 hover:bg-[#1e1e26] cursor-pointer"
+                                  ? "bg-[#e10600]/15 text-[var(--text-primary)] cursor-pointer"
+                                  : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                             )}
                           >
                             <div className="min-w-0">
                               <div className="font-medium truncate">{g.displayName}</div>
-                              <div className="tabular-telemetry text-xs text-zinc-400 truncate">
+                              <div className="tabular-telemetry text-xs text-[var(--text-muted)] truncate">
                                 {g.track}
                                 {g.layouts.length > 1 ? ` · ${g.layouts.length} 个布局` : ""}
                               </div>
@@ -632,7 +697,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="CONFIG_TRACK"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 赛道布局
               </label>
@@ -669,7 +734,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="MAX_CLIENTS"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 最大人数
               </label>
@@ -683,13 +748,13 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </div>
           </div>
 
-          {/* 3. Multi-select Cars with Chips & Scrollable Checklist */}
-          <div className="rounded-md border border-[#26262b] bg-[#0a0a0b] p-3.5 space-y-3">
+          {/* 3. Multi-select Cars with Left Checklist + Right Preview Card */}
+          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
                 <span
                   title="CARS"
-                  className="text-xs font-semibold uppercase tracking-wide text-zinc-300"
+                  className="text-xs font-semibold tracking-wide text-[var(--text-secondary)]"
                 >
                   可用车型
                 </span>
@@ -702,7 +767,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                 onClick={handleAutoGenerateEntryList}
                 disabled={cfg.server.cars.length === 0}
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#eab308]" />
+                <Sparkles className="h-3.5 w-3.5 text-[var(--sector-yellow)]" />
                 生成 Entry List
               </Button>
             </div>
@@ -713,23 +778,33 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                 {cfg.server.cars.map((model) => {
                   const info = carMap.get(model);
                   const disp = getDisplayContentName(info?.name, model);
+                  const isPreviewing = activePreviewModel === model;
                   return (
                     <span
                       key={model}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-[#32323c] bg-[#16161c] px-2.5 py-1 text-xs text-zinc-100"
-                    >
-                      <span className="font-medium">{disp}</span>
-                      <span className="tabular-telemetry text-xs text-zinc-400">{model}</span>
-                      {info && info.hasDataAcd === false && (
-                        <span className="rounded bg-[#eab308]/15 px-1.5 py-0.5 text-xs text-[#facc15]">
-                          无校验
-                        </span>
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs",
+                        isPreviewing
+                          ? "border-[#e10600] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                          : "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
                       )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewModel(model)}
+                        className="inline-flex items-center gap-1.5 cursor-pointer hover:underline"
+                      >
+                        <span className="font-medium">{disp}</span>
+                        <span className="tabular-telemetry text-xs text-[var(--text-muted)]">
+                          {model}
+                        </span>
+                      </button>
+                      {info && info.hasDataAcd === false && <Badge variant="yellow">无校验</Badge>}
                       <button
                         type="button"
                         aria-label={`移除 ${disp}`}
                         onClick={() => toggleCar(model)}
-                        className="rounded p-0.5 text-zinc-300 hover:bg-zinc-700 hover:text-white cursor-pointer"
+                        className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -739,70 +814,183 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               </div>
             )}
 
-            {/* Search + Scrollable Checkbox List */}
-            <div className="space-y-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-zinc-500" />
-                <Input
-                  value={carSearch}
-                  onChange={(e) => setCarSearch(e.target.value)}
-                  placeholder="搜索车型名称、品牌或 model ID..."
-                  className="h-8 pl-8 text-sm"
-                />
-              </div>
-              <div className="max-h-56 overflow-y-auto rounded border border-[#222228] bg-[#0e0e12] divide-y divide-[#1a1a20]">
-                {filteredCars.length === 0 ? (
-                  <div className="py-6 text-center text-sm text-zinc-400">未找到匹配车辆</div>
-                ) : (
-                  filteredCars.map((car) => {
-                    const checked = selectedCarSet.has(car.model);
-                    const disp = getDisplayContentName(car.name, car.model);
-                    return (
-                      <label
-                        key={car.model}
-                        className={cn(
-                          "flex items-center justify-between gap-2 px-3 py-2.5 text-sm cursor-pointer transition-colors hover:bg-[#191920]",
-                          checked && "bg-[#e10600]/10"
-                        )}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleCar(car.model)}
-                            className="h-4 w-4 accent-[#e10600] rounded cursor-pointer shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <span className="font-medium text-zinc-100">{disp}</span>
-                            <span className="ml-2 tabular-telemetry text-xs text-zinc-400 break-all">
-                              {car.model}
-                            </span>
+            {/* Left Checklist + Right Car Preview Panel */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-7 flex flex-col gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <Input
+                    value={carSearch}
+                    onChange={(e) => setCarSearch(e.target.value)}
+                    placeholder="搜索车型名称、品牌或 model ID..."
+                    className="h-8 pl-8 text-sm"
+                  />
+                </div>
+                <div className="max-h-72 flex-1 overflow-y-auto rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-y divide-[var(--border-subtle)]">
+                  {filteredCars.length === 0 ? (
+                    <EmptyState
+                      icon={Car}
+                      title="未找到匹配车辆"
+                      description="尝试调整搜索关键词。"
+                      className="py-8"
+                    />
+                  ) : (
+                    filteredCars.map((car) => {
+                      const checked = selectedCarSet.has(car.model);
+                      const isPreview = activePreviewModel === car.model;
+                      const disp = getDisplayContentName(car.name, car.model);
+                      return (
+                        <div
+                          key={car.model}
+                          onMouseEnter={() => setPreviewModel(car.model)}
+                          className={cn(
+                            "flex items-center justify-between gap-2 px-3 py-2.5 text-sm transition-colors hover:bg-[var(--bg-hover)]",
+                            isPreview && "ring-1 ring-inset ring-[#e10600]/65 bg-[var(--bg-hover)]"
+                          )}
+                          style={checked ? { backgroundColor: "var(--row-selected-bg)" } : undefined}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              aria-label={`选择 ${disp}`}
+                              checked={checked}
+                              onFocus={() => setPreviewModel(car.model)}
+                              onChange={() => {
+                                setPreviewModel(car.model);
+                                toggleCar(car.model);
+                              }}
+                              className="h-4 w-4 accent-[#e10600] rounded cursor-pointer shrink-0"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setPreviewModel(car.model)}
+                              onFocus={() => setPreviewModel(car.model)}
+                              className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:underline"
+                            >
+                              <span className="font-medium text-[var(--text-primary)]">{disp}</span>
+                              <span className="ml-2 tabular-telemetry text-xs text-[var(--text-muted)] break-all">
+                                {car.model}
+                              </span>
+                            </button>
                           </div>
+                          {car.hasDataAcd === false && (
+                            <Badge variant="yellow" className="shrink-0">
+                              无校验
+                            </Badge>
+                          )}
                         </div>
-                        {car.hasDataAcd === false && (
-                          <Badge variant="yellow" className="shrink-0">
-                            无校验
-                          </Badge>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Right Car Preview Card */}
+              <div className="lg:col-span-5 flex flex-col justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 gap-3">
+                {previewCar ? (
+                  <>
+                    <div className="space-y-3">
+                      <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]">
+                        {previewCar.hasPreview !== false && !previewImgError ? (
+                          <img
+                            src={getCarPreviewUrl(previewCar.model)}
+                            alt={getDisplayContentName(previewCar.name, previewCar.model)}
+                            onError={() => setPreviewImgError(true)}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <CarSilhouetteFallback />
                         )}
-                      </label>
-                    );
-                  })
+
+                        {previewCar.hasBadge !== false && !badgeImgError && (
+                          <img
+                            src={getCarBadgeUrl(previewCar.model)}
+                            alt=""
+                            onError={() => setBadgeImgError(true)}
+                            className="absolute left-2.5 top-2.5 h-8 w-8 rounded-full border border-white/25 bg-black/55 object-contain p-0.5 shadow"
+                          />
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-base font-semibold text-[var(--text-primary)]">
+                            {getDisplayContentName(previewCar.name, previewCar.model)}
+                          </span>
+                          {previewCar.brand && <Badge variant="outline">{previewCar.brand}</Badge>}
+                          {previewCar.class && <Badge variant="accent">{previewCar.class}</Badge>}
+                        </div>
+                        <div className="tabular-telemetry text-xs text-[var(--text-muted)] break-all">
+                          {previewCar.model}
+                        </div>
+                      </div>
+
+                      {previewCar.specs &&
+                        (previewCar.specs.bhp ||
+                          previewCar.specs.weight ||
+                          previewCar.specs.topSpeed) && (
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
+                              <div className="text-xs text-[var(--text-muted)]">马力</div>
+                              <div className="tabular-telemetry text-xs font-semibold text-[var(--text-primary)] truncate">
+                                {previewCar.specs.bhp || "—"}
+                              </div>
+                            </div>
+                            <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
+                              <div className="text-xs text-[var(--text-muted)]">车重</div>
+                              <div className="tabular-telemetry text-xs font-semibold text-[var(--text-primary)] truncate">
+                                {previewCar.specs.weight || "—"}
+                              </div>
+                            </div>
+                            <div className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5">
+                              <div className="text-xs text-[var(--text-muted)]">极速</div>
+                              <div className="tabular-telemetry text-xs font-semibold text-[var(--text-primary)] truncate">
+                                {previewCar.specs.topSpeed || "—"}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant={selectedCarSet.has(previewCar.model) ? "secondary" : "primary"}
+                      onClick={() => toggleCar(previewCar.model)}
+                      className="w-full"
+                    >
+                      {selectedCarSet.has(previewCar.model) ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[var(--sector-green)]" /> 已选（点击移除）
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5" /> 选择该车
+                        </>
+                      )}
+                    </Button>
+                  </>
+                ) : (
+                  <EmptyState
+                    icon={Car}
+                    title="未选中车型"
+                    description="在左侧悬停或点击任意车辆即可查看预览图与参数。"
+                  />
                 )}
               </div>
             </div>
           </div>
 
-          {/* 4. Legal Tyres Toggle Chips + Allow All + Custom Fallback */}
-          <div className="rounded-md border border-[#26262b] bg-[#0a0a0b] p-3.5 space-y-2.5">
+          {/* 4. Legal Tyres Toggle Chips */}
+          <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
                   title="LEGAL_TYRES"
-                  className="text-xs font-semibold uppercase tracking-wide text-zinc-300"
+                  className="text-xs font-semibold tracking-wide text-[var(--text-secondary)]"
                 >
                   允许轮胎
                 </span>
-                <span className="tabular-telemetry text-xs text-zinc-400">
+                <span className="tabular-telemetry text-xs text-[var(--text-muted)]">
                   {cfg.server.legalTyres ? cfg.server.legalTyres : "全部允许"}
                 </span>
               </div>
@@ -825,8 +1013,8 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                     className={cn(
                       "rounded border px-2.5 py-1 tabular-telemetry text-xs font-semibold transition-colors cursor-pointer",
                       active
-                        ? "border-[#e10600] bg-[#e10600]/20 text-white"
-                        : "border-[#2a2a32] bg-[#131316] text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        ? "border-[#e10600] bg-[#e10600] text-white"
+                        : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                     )}
                   >
                     {code}
@@ -835,7 +1023,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               })}
             </div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
-              <span className="text-xs text-zinc-300 shrink-0">自定义轮胎代码:</span>
+              <span className="text-xs text-[var(--text-secondary)] shrink-0">自定义轮胎代码:</span>
               <Input
                 value={customTyreInput}
                 onChange={(e) => {
@@ -854,7 +1042,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="SUN_ANGLE"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 比赛时间
               </label>
@@ -880,7 +1068,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="START_RULE"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 起步规则
               </label>
@@ -895,7 +1083,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 出界轮数 / 时间倍率
               </label>
               <div className="grid grid-cols-2 gap-1.5">
@@ -913,7 +1101,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 油耗 / 胎耗 / 车损 %
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -936,7 +1124,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 UDP / TCP / HTTP 端口
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -959,7 +1147,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-4 pt-3 border-t border-[#222228]">
+          <div className="flex flex-wrap gap-4 pt-3 border-t border-[var(--border-subtle)]">
             <Switch
               label="允许 ABS"
               checked={cfg.server.absAllowed > 0}
@@ -1009,7 +1197,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Timer className="size-4 text-[#e10600]" />
-            <CardTitle>Sessions</CardTitle>
+            <CardTitle>赛程环节</CardTitle>
           </div>
         </CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -1018,16 +1206,19 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             const label =
               kind === "practice" ? "Practice" : kind === "qualify" ? "Qualify" : "Race";
             return (
-              <div key={kind} className="rounded-md border border-[#26262b] bg-[#0a0a0b] p-3.5 space-y-3">
+              <div
+                key={kind}
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 space-y-3"
+              >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-white">{label}</span>
+                  <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
                   <Switch
                     checked={blk.enabled}
                     onCheckedChange={(v) => updateSession(kind, { enabled: v })}
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                     名称
                   </label>
                   <Input
@@ -1037,7 +1228,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                    <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                       时长
                     </label>
                     <Input
@@ -1047,7 +1238,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                    <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                       圈数
                     </label>
                     <Input
@@ -1057,7 +1248,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                    <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                       等待秒
                     </label>
                     <Input
@@ -1079,12 +1270,12 @@ export function ConfigTab({ managed }: { managed: boolean }) {
           <CardHeader>
             <div className="flex items-center gap-2">
               <Gauge className="size-4 text-[#e10600]" />
-              <CardTitle>Dynamic Track</CardTitle>
+              <CardTitle>动态赛道 (Grip)</CardTitle>
             </div>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 初始抓地力 %
               </label>
               <Input
@@ -1099,7 +1290,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 随机波动 %
               </label>
               <Input
@@ -1114,7 +1305,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 会话继承 %
               </label>
               <Input
@@ -1129,7 +1320,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                 每圈增益
               </label>
               <Input
@@ -1146,12 +1337,11 @@ export function ConfigTab({ managed }: { managed: boolean }) {
           </CardContent>
         </Card>
 
-        {/* Weather Selector */}
         <Card className="lg:col-span-8">
           <CardHeader>
             <div className="flex items-center gap-2">
               <CloudSun className="size-4 text-[#e10600]" />
-              <CardTitle>Weather</CardTitle>
+              <CardTitle>天气与光照</CardTitle>
               <CountPill count={cfg.weather.length} />
             </div>
             <Button
@@ -1186,11 +1376,11 @@ export function ConfigTab({ managed }: { managed: boolean }) {
               return (
                 <div
                   key={idx}
-                  className="rounded border border-[#26262b] bg-[#0a0a0b] p-3 space-y-2.5"
+                  className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 space-y-2.5"
                 >
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end">
                     <div className="col-span-2 sm:col-span-1">
-                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                      <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                         天气预设
                       </label>
                       <Select
@@ -1213,7 +1403,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                       </Select>
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                      <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                         环境温度
                       </label>
                       <Input
@@ -1225,7 +1415,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                      <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                         赛道温度
                       </label>
                       <Input
@@ -1237,7 +1427,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                      <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
                         最大风速
                       </label>
                       <Input
@@ -1257,13 +1447,15 @@ export function ConfigTab({ managed }: { managed: boolean }) {
                           setCfg({ ...cfg, weather: cfg.weather.filter((_, i) => i !== idx) })
                         }
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-red-400" /> 删除
+                        <Trash2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> 删除
                       </Button>
                     </div>
                   </div>
                   {isCustom && (
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-zinc-300 shrink-0">自定义天气 ID:</span>
+                      <span className="text-xs text-[var(--text-secondary)] shrink-0">
+                        自定义天气 ID:
+                      </span>
                       <Input
                         value={w.graphics}
                         placeholder="例如 sol_01_clear"
@@ -1284,7 +1476,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Cpu className="size-4 text-[#e10600]" />
-            <CardTitle title="extraCfg">CSP Extras</CardTitle>
+            <CardTitle title="extraCfg">CSP 扩展设置</CardTitle>
           </div>
           <Badge variant="outline">Min CSP v{cfg.extraCfg.minimumCspVersion}</Badge>
         </CardHeader>
@@ -1293,7 +1485,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div>
               <label
                 title="minimumCspVersion"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 最低 CSP 版本号
               </label>
@@ -1311,7 +1503,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             <div className="sm:col-span-2">
               <label
                 title="serverDescription"
-                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
               >
                 服务器简介
               </label>
@@ -1328,7 +1520,7 @@ export function ConfigTab({ managed }: { managed: boolean }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-4 pt-3 border-t border-[#222228]">
+          <div className="flex flex-wrap gap-4 pt-3 border-t border-[var(--border-subtle)]">
             {(
               [
                 ["useSteamAuth", "Steam 验证"],

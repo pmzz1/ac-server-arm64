@@ -1270,6 +1270,111 @@ func main() {
 	}
 }
 
+func TestScanCarsMetadataAndPreviewFlags(t *testing.T) {
+	carsDir := t.TempDir()
+
+	// Car A: ui_car.json + ui/preview.jpg + ui/badge.png + data.acd
+	carA := filepath.Join(carsDir, "tatuusfa1")
+	if err := os.MkdirAll(filepath.Join(carA, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	uiJSON := `{
+		"name": "Tatuus FA01",
+		"brand": "Tatuus",
+		"class": "race",
+		"specs": {
+			"bhp": "198bhp",
+			"torque": "230Nm",
+			"weight": "455kg",
+			"topspeed": "230+km/h",
+			"acceleration": "--s 0-100",
+			"pwratio": "2.30kg/hp"
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(carA, "ui", "ui_car.json"), []byte(uiJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(carA, "ui", "preview.jpg"), []byte{0xff, 0xd8}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(carA, "ui", "badge.png"), []byte{0x89, 0x50}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(carA, "data.acd"), []byte("acd"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Car B: skin preview fallback only, no badge, no ui_car.json
+	carB := filepath.Join(carsDir, "abarth500")
+	if err := os.MkdirAll(filepath.Join(carB, "skins", "00_red"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(carB, "skins", "00_red", "preview.jpg"), []byte{0xff, 0xd8}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Car C: no preview, no badge
+	carC := filepath.Join(carsDir, "empty_car")
+	if err := os.MkdirAll(carC, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cars := scanCars(carsDir)
+	byModel := make(map[string]contentCar, len(cars))
+	for _, c := range cars {
+		byModel[c.Model] = c
+	}
+
+	a := byModel["tatuusfa1"]
+	if a.Name != "Tatuus FA01" || a.Brand != "Tatuus" || a.Class != "race" || !a.HasPreview || !a.HasBadge || !a.HasDataAcd {
+		t.Fatalf("unexpected carA: %+v", a)
+	}
+	if a.Specs == nil || a.Specs.BHP != "198bhp" || a.Specs.TopSpeed != "230+km/h" || a.Specs.Weight != "455kg" {
+		t.Fatalf("unexpected carA specs: %+v", a.Specs)
+	}
+
+	b := byModel["abarth500"]
+	if !b.HasPreview || b.HasBadge || b.Specs != nil {
+		t.Fatalf("unexpected carB: %+v", b)
+	}
+
+	c := byModel["empty_car"]
+	if c.HasPreview || c.HasBadge || c.HasDataAcd {
+		t.Fatalf("unexpected carC: %+v", c)
+	}
+
+	// Car D: numeric & malformed optional specs must not erase name/brand
+	carD := filepath.Join(carsDir, "mod_numeric_car")
+	if err := os.MkdirAll(filepath.Join(carD, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	modJSON := `{
+		"name": "Mod GT",
+		"brand": "Custom",
+		"class": "race",
+		"specs": {
+			"bhp": 620,
+			"weight": 1150,
+			"topspeed": ["bad"],
+			"torque": "600Nm"
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(carD, "ui", "ui_car.json"), []byte(modJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cars2 := scanCars(carsDir)
+	var d contentCar
+	for _, item := range cars2 {
+		if item.Model == "mod_numeric_car" {
+			d = item
+			break
+		}
+	}
+	if d.Name != "Mod GT" || d.Brand != "Custom" || d.Specs == nil || d.Specs.BHP != "620" || d.Specs.Weight != "1150" || d.Specs.Torque != "600Nm" || d.Specs.TopSpeed != "" {
+		t.Fatalf("expected resilient decode for numeric/malformed specs, got %+v", d)
+	}
+}
+
 func buildTestZip(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer

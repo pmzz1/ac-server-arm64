@@ -91,11 +91,12 @@ export function SettingsTab() {
     <div className="space-y-5">
       {msg && (
         <div
-          className={`rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed ${
-            msg.ok
-              ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
-              : "border-red-500/40 bg-red-950/50 text-red-300"
-          }`}
+          className="rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed"
+          style={{
+            backgroundColor: msg.ok ? "var(--alert-ok-bg)" : "var(--alert-err-bg)",
+            borderColor: msg.ok ? "var(--alert-ok-border)" : "var(--alert-err-border)",
+            color: msg.ok ? "var(--alert-ok-text)" : "var(--alert-err-text)",
+          }}
         >
           {msg.text}
         </div>
@@ -106,7 +107,7 @@ export function SettingsTab() {
         <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <Sliders className="size-4 text-[#e10600]" />
-            <CardTitle>Sectors</CardTitle>
+            <CardTitle>扇区分界 (S1 / S2 / S3)</CardTitle>
             <CountPill count={rows.length} />
           </div>
           <Button
@@ -151,20 +152,20 @@ export function SettingsTab() {
               {rows.map((r, idx) => (
                 <div
                   key={r.trackId}
-                  className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded border border-[#26262b] bg-[#0a0a0b] p-3 items-end"
+                  className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 items-end"
                 >
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                      Track
+                    <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                      赛道
                     </label>
                     <Input value={r.trackId} disabled />
                   </div>
                   <div>
                     <label
                       title="spline 比例 0~1"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
-                      S1 End
+                      S1 终点
                     </label>
                     <Input
                       type="number"
@@ -184,9 +185,9 @@ export function SettingsTab() {
                   <div>
                     <label
                       title="spline 比例 0~1"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
-                      S2 End
+                      S2 终点
                     </label>
                     <Input
                       type="number"
@@ -224,7 +225,7 @@ export function SettingsTab() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <ShieldAlert className="size-4 text-[#e10600]" />
-            <CardTitle>Lap Moderation</CardTitle>
+            <CardTitle>圈速审核</CardTitle>
             <CountPill count={entries.length} />
           </div>
         </CardHeader>
@@ -239,22 +240,26 @@ export function SettingsTab() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>ID</TableHead>
-                <TableHead>DRIVER</TableHead>
-                <TableHead>TRACK / CAR</TableHead>
+                <TableHead>车手</TableHead>
+                <TableHead>赛道 / 车型</TableHead>
                 <TableHead className="text-right">BEST</TableHead>
-                <TableHead className="text-center">STATUS</TableHead>
-                <TableHead className="text-right">ACTION</TableHead>
+                <TableHead className="text-center">状态</TableHead>
+                <TableHead className="text-right">操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {entries.map((entry) => (
                 <TableRow key={entry.lapId}>
-                  <TableCell className="tabular-telemetry text-zinc-400">#{entry.lapId}</TableCell>
-                  <TableCell className="font-medium text-zinc-100">{entry.driverName}</TableCell>
-                  <TableCell className="text-sm text-zinc-300">
+                  <TableCell className="tabular-telemetry text-[var(--text-muted)]">
+                    #{entry.lapId}
+                  </TableCell>
+                  <TableCell className="font-medium text-[var(--text-primary)]">
+                    {entry.driverName}
+                  </TableCell>
+                  <TableCell className="text-sm text-[var(--text-secondary)]">
                     {formatTrackName(undefined, entry.trackId)} · {formatCarName(entry.carName, entry.carModel)}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry font-semibold text-white">
+                  <TableCell className="text-right tabular-telemetry font-semibold text-[var(--text-primary)]">
                     {formatLapMs(entry.lapMs)}
                   </TableCell>
                   <TableCell className="text-center">

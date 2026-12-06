@@ -1,20 +1,22 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Award, ExternalLink, Menu, ShieldCheck, Users, X } from "lucide-react";
+import { Activity, Award, ExternalLink, Menu, Moon, ShieldCheck, Sun, Users, X } from "lucide-react";
 import { api, IS_MOCK } from "@/api/client";
 import { cn } from "@/lib/cn";
+import { useTheme } from "@/lib/theme";
 import { Badge } from "@/components/ui/Badge";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Live", icon: Activity, end: true },
-  { to: "/leaderboard", label: "Leaderboard", icon: Award, end: false },
-  { to: "/drivers", label: "Drivers", icon: Users, end: false },
-  { to: "/admin", label: "Admin", icon: ShieldCheck, end: false },
+  { to: "/", label: "实时", icon: Activity, end: true },
+  { to: "/leaderboard", label: "圈速榜", icon: Award, end: false },
+  { to: "/drivers", label: "车手", icon: Users, end: false },
+  { to: "/admin", label: "管理", icon: ShieldCheck, end: false },
 ];
 
 export function Navbar({ wsConnected }: { wsConnected: boolean }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { theme, toggleTheme } = useTheme();
 
   const { data: serverInfo } = useQuery({
     queryKey: ["server-info"],
@@ -24,20 +26,26 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
 
   const joinUrl = serverInfo?.joinUrl?.trim() || "";
   const udpOk = serverInfo?.udpConnected ?? false;
+  const themeLabel = theme === "dark" ? "切换白天模式" : "切换夜间模式";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#26262b] bg-[#0a0a0b]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1800px] items-center justify-between px-3 sm:px-6">
+    <header
+      className="sticky top-0 z-40 border-b border-[var(--border-subtle)] backdrop-blur-md"
+      style={{ backgroundColor: "var(--nav-bg)" }}
+    >
+      <div className="mx-auto flex h-14 max-w-[1980px] items-center justify-between px-3 sm:px-6">
         <div className="flex items-center gap-4 lg:gap-6">
-          <NavLink to="/" className="flex items-center gap-2.5 group">
-            <span className="flex h-7 w-7 items-center justify-center rounded bg-[#e10600] text-xs font-extrabold tracking-tighter text-white shadow-sm shadow-[#e10600]/30">
+          <NavLink to="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#e10600] text-xs font-extrabold tracking-tighter text-white shadow-sm shadow-[#e10600]/30">
               AC
             </span>
-            <div className="flex items-center gap-2">
-              <span className="text-sm sm:text-base font-bold tracking-tight text-white">AC HUB</span>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="text-sm sm:text-base font-bold tracking-tight whitespace-nowrap text-[var(--text-primary)]">
+                AC HUB
+              </span>
               <span
                 title={wsConnected ? "实时 WS 已连接" : udpOk ? "UDP 在线" : "等待连接"}
-                className="flex items-center gap-1.5 rounded-full border border-[#26262b] bg-[#131316] px-2 py-0.5 text-xs font-medium text-zinc-300"
+                className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)] shrink-0"
               >
                 <span
                   className={cn(
@@ -46,12 +54,12 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                       ? "bg-[#22c55e] shadow-[0_0_8px_#22c55e]"
                       : udpOk
                         ? "bg-[#eab308]"
-                        : "bg-zinc-500"
+                        : "bg-[var(--text-muted)]"
                   )}
                 />
                 <span className="hidden sm:inline">{wsConnected ? "LIVE" : udpOk ? "UDP" : "OFFLINE"}</span>
               </span>
-              {IS_MOCK && <Badge variant="purple">MOCK</Badge>}
+              {IS_MOCK && <Badge variant="purple" className="hidden sm:inline-flex">MOCK</Badge>}
             </div>
           </NavLink>
 
@@ -67,8 +75,8 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                     cn(
                       "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
                       isActive
-                        ? "bg-[#1a1a20] text-white border border-[#2e2e36]"
-                        : "text-zinc-400 hover:bg-[#131316] hover:text-zinc-100 border border-transparent"
+                        ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] border border-transparent"
                     )
                   }
                 >
@@ -80,34 +88,44 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {serverInfo && (
-            <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-zinc-300 mr-1">
-              <span className="tabular-telemetry text-zinc-100 font-medium">
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mr-1">
+              <span className="tabular-telemetry text-[var(--text-primary)] font-medium">
                 {serverInfo.connectedDrivers}/{serverInfo.maxClients}
               </span>
               <span>在线</span>
             </span>
           )}
 
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={themeLabel}
+            aria-label={themeLabel}
+            className="inline-flex h-8 sm:h-9 w-8 sm:w-9 shrink-0 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </button>
+
           {joinUrl ? (
             <a
               href={joinUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md bg-[#e10600] px-3 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-[#e10600]/30 transition-colors hover:bg-[#ff1e17]"
+              className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md bg-[#e10600] px-2.5 sm:px-3 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-white shadow-sm shadow-[#e10600]/30 transition-colors hover:bg-[#ff1e17]"
             >
-              <span>Join Server</span>
-              <ExternalLink className="h-3.5 w-3.5" />
+              <span>进入服务器</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </a>
           ) : (
             <button
               type="button"
               disabled
               title="服务器未配置 joinUrl"
-              className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md border border-[#26262b] bg-[#131316] px-3 text-xs sm:text-sm font-medium text-zinc-400 cursor-not-allowed"
+              className="inline-flex h-8 sm:h-9 items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 sm:px-3 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 text-[var(--text-muted)] cursor-not-allowed"
             >
-              <span>Join Server</span>
+              <span>进入服务器</span>
             </button>
           )}
 
@@ -115,16 +133,16 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
             type="button"
             aria-label="打开导航菜单"
             onClick={() => setDrawerOpen((v) => !v)}
-            className="inline-flex md:hidden h-9 w-9 items-center justify-center rounded-md border border-[#26262b] bg-[#131316] text-zinc-200 hover:bg-[#1a1a20] cursor-pointer"
+            className="inline-flex md:hidden h-9 w-9 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
-      {/* 375px Mobile Drawer Menu */}
+      {/* Mobile Drawer Menu */}
       {drawerOpen && (
-        <div className="md:hidden border-t border-[#26262b] bg-[#0e0e11] px-3 py-3 space-y-1">
+        <div className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -137,8 +155,8 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                   cn(
                     "flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
                     isActive
-                      ? "bg-[#1a1a20] text-white border border-[#2e2e36]"
-                      : "text-zinc-300 hover:bg-[#131316]"
+                      ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
                   )
                 }
               >
@@ -147,10 +165,25 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
               </NavLink>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              toggleTheme();
+              setDrawerOpen(false);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer"
+          >
+            {theme === "dark" ? (
+              <Sun className="size-4 text-[#e10600]" />
+            ) : (
+              <Moon className="size-4 text-[#e10600]" />
+            )}
+            <span>{themeLabel}</span>
+          </button>
           {serverInfo && (
-            <div className="mt-2 flex items-center justify-between rounded-md border border-[#26262b] bg-[#131316] px-3 py-2 text-xs text-zinc-300">
+            <div className="mt-2 flex items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-secondary)]">
               <span className="truncate max-w-[12.5rem]">{serverInfo.serverName}</span>
-              <span className="tabular-telemetry text-zinc-100">
+              <span className="tabular-telemetry text-[var(--text-primary)]">
                 {serverInfo.connectedDrivers}/{serverInfo.maxClients} 在线
               </span>
             </div>

@@ -106,14 +106,14 @@ export function getSectorColorClass(
   personalBestMs: number | null | undefined,
   overallBestMs: number | null | undefined
 ): string {
-  if (valueMs == null || valueMs <= 0) return "text-zinc-400";
+  if (valueMs == null || valueMs <= 0) return "text-[var(--text-muted)]";
   if (overallBestMs != null && overallBestMs > 0 && valueMs <= overallBestMs) {
-    return "text-[#a855f7] font-semibold";
+    return "text-[var(--sector-purple)] font-semibold";
   }
   if (personalBestMs != null && personalBestMs > 0 && valueMs <= personalBestMs) {
-    return "text-[#22c55e] font-medium";
+    return "text-[var(--sector-green)] font-medium";
   }
-  return "text-[#eab308]";
+  return "text-[var(--sector-yellow)]";
 }
 
 export function formatBytes(bytes: number): string {

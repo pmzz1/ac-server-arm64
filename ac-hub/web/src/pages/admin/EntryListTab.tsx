@@ -51,7 +51,11 @@ export function EntryListTab() {
   });
 
   if (isLoading || !cfg) {
-    return <div className="py-12 text-center text-sm text-zinc-300">正在加载 Entry List...</div>;
+    return (
+      <div className="py-12 text-center text-sm text-[var(--text-secondary)]">
+        正在加载 Entry List...
+      </div>
+    );
   }
 
   const allowedCars = cfg.server.cars || [];
@@ -88,7 +92,7 @@ export function EntryListTab() {
 
   const handleAutoGenerate = () => {
     if (allowedCars.length === 0) {
-      setMsg({ ok: false, text: "请先在「Event」页面选择至少 1 款可用车型后再生成。" });
+      setMsg({ ok: false, text: "请先在「赛事配置」选择至少 1 款可用车型后再生成。" });
       return;
     }
     const generated = generateEntryList(allowedCars, cfg.server.maxClients);
@@ -119,7 +123,7 @@ export function EntryListTab() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-zinc-300 leading-relaxed">
+        <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
           为固定车位分配车型、涂装、绑定车手及 BoP 配重限流。
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -129,7 +133,7 @@ export function EntryListTab() {
             onClick={handleAutoGenerate}
             disabled={allowedCars.length === 0}
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#eab308]" />
+            <Sparkles className="h-3.5 w-3.5 text-[var(--sector-yellow)]" />
             生成 Entry List
           </Button>
           <Button size="sm" variant="secondary" onClick={addSlot}>
@@ -148,12 +152,12 @@ export function EntryListTab() {
 
       {msg && (
         <div
-          className={cn(
-            "flex items-start gap-2 rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed",
-            msg.ok
-              ? "border-[#22c55e]/40 bg-[#22c55e]/10 text-[#4ade80]"
-              : "border-red-500/50 bg-red-950/60 text-red-200"
-          )}
+          className="flex items-start gap-2 rounded-md border px-4 py-2.5 text-sm font-medium leading-relaxed"
+          style={{
+            backgroundColor: msg.ok ? "var(--alert-ok-bg)" : "var(--alert-err-bg)",
+            borderColor: msg.ok ? "var(--alert-ok-border)" : "var(--alert-err-border)",
+            color: msg.ok ? "var(--alert-ok-text)" : "var(--alert-err-text)",
+          }}
         >
           {!msg.ok && <AlertCircle className="size-4 shrink-0 mt-1" />}
           <span className="break-words">{msg.text}</span>
@@ -167,8 +171,8 @@ export function EntryListTab() {
             <CardTitle>Entry List</CardTitle>
             <CountPill count={cfg.entryList.length} />
           </div>
-          <span className="tabular-telemetry text-xs font-semibold uppercase tracking-wide text-zinc-300">
-            MAX CLIENTS: {cfg.server.maxClients}
+          <span className="tabular-telemetry text-xs font-semibold tracking-wide text-[var(--text-secondary)]">
+            最大人数: {cfg.server.maxClients}
           </span>
         </CardHeader>
         <CardContent className="p-4 sm:p-5 space-y-3">
@@ -191,13 +195,14 @@ export function EntryListTab() {
                 <div
                   key={idx}
                   className={cn(
-                    "rounded-md border bg-[#0a0a0b] p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end",
-                    isModelAllowed ? "border-[#26262b]" : "border-red-500/60 bg-red-950/15"
+                    "rounded-md border bg-[var(--bg-subtle)] p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end",
+                    isModelAllowed ? "border-[var(--border-subtle)]" : "border-[var(--alert-err-border)]"
                   )}
+                  style={!isModelAllowed ? { backgroundColor: "var(--row-invalid-bg)" } : undefined}
                 >
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                      Car ID
+                    <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                      车位号
                     </label>
                     <Input
                       type="number"
@@ -211,7 +216,7 @@ export function EntryListTab() {
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label
                         title="MODEL"
-                        className="text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                        className="text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                       >
                         车型
                       </label>
@@ -224,7 +229,7 @@ export function EntryListTab() {
                         setCustomSkinRows((prev) => ({ ...prev, [idx]: false }));
                         updateSlot(idx, { model: nextModel });
                       }}
-                      className={cn(!isModelAllowed && "border-red-500 text-red-300")}
+                      className={cn(!isModelAllowed && "border-red-500 text-[var(--accent-text)]")}
                     >
                       {!isModelAllowed && (
                         <option value={slot.model}>
@@ -246,7 +251,7 @@ export function EntryListTab() {
                   <div className="sm:col-span-2 lg:col-span-1">
                     <label
                       title="SKIN"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
                       涂装
                     </label>
@@ -284,7 +289,7 @@ export function EntryListTab() {
                     <div>
                       <label
                         title="BALLAST (kg)"
-                        className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                        className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                       >
                         配重 kg
                       </label>
@@ -297,7 +302,7 @@ export function EntryListTab() {
                     <div>
                       <label
                         title="RESTRICTOR (%)"
-                        className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                        className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                       >
                         限流 %
                       </label>
@@ -312,7 +317,7 @@ export function EntryListTab() {
                   <div>
                     <label
                       title="DRIVERNAME"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
                       绑定车手
                     </label>
@@ -324,7 +329,7 @@ export function EntryListTab() {
                   <div>
                     <label
                       title="TEAM"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
                       车队
                     </label>
@@ -336,7 +341,7 @@ export function EntryListTab() {
                   <div className="sm:col-span-2">
                     <label
                       title="GUID"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
                       Steam GUID
                     </label>
@@ -349,9 +354,9 @@ export function EntryListTab() {
                   <div>
                     <label
                       title="FIXED_SETUP"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                      className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]"
                     >
-                      Fixed Setup
+                      固定调校
                     </label>
                     <Input
                       value={slot.fixedSetup}

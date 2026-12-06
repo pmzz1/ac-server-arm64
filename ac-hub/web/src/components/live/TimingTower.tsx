@@ -9,6 +9,7 @@ import {
   formatSectorMs,
   getSectorColorClass,
 } from "@/lib/format";
+import { useTheme } from "@/lib/theme";
 import { Card, CardHeader, CardTitle, CountPill } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 
@@ -59,13 +60,6 @@ function getDriverCode(name: string): string {
   return Array.from(trimmed).slice(0, 3).join("").toUpperCase();
 }
 
-const MINI_SECTOR_COLORS: Record<number, string> = {
-  0: "#3f3f46",
-  1: "#eab308",
-  2: "#22c55e",
-  3: "#a855f7",
-};
-
 function normalizeMiniSectors(raw?: number[]): number[] {
   const out = new Array<number>(24).fill(0);
   if (!raw || raw.length === 0) return out;
@@ -78,15 +72,23 @@ function normalizeMiniSectors(raw?: number[]): number[] {
 
 function formatPositionChange(delta: number) {
   if (delta > 0) {
-    return <span className="tabular-telemetry text-sm font-semibold text-[#22c55e]">+{delta}</span>;
+    return (
+      <span className="tabular-telemetry text-sm font-semibold text-[var(--sector-green)]">
+        +{delta}
+      </span>
+    );
   }
   if (delta < 0) {
-    return <span className="tabular-telemetry text-sm font-semibold text-red-400">−{Math.abs(delta)}</span>;
+    return (
+      <span className="tabular-telemetry text-sm font-semibold text-[var(--accent-text)]">
+        −{Math.abs(delta)}
+      </span>
+    );
   }
-  return <span className="tabular-telemetry text-sm text-zinc-400">−0</span>;
+  return <span className="tabular-telemetry text-sm text-[var(--text-muted)]">−0</span>;
 }
 
-function GearArc({ gear, rpm }: { gear: number; rpm: number }) {
+function GearArc({ gear, rpm, isLight }: { gear: number; rpm: number; isLight: boolean }) {
   const pct = Math.max(0.1, Math.min(1, rpm > 0 ? rpm / 18500 : gear > 0 ? gear / 8 : 0.15));
   const arcLen = 37.7;
   const dashOffset = arcLen * (1 - pct);
@@ -96,21 +98,21 @@ function GearArc({ gear, rpm }: { gear: number; rpm: number }) {
         <path
           d="M 4 16 A 12 12 0 0 1 28 16"
           fill="none"
-          stroke="#2a2a32"
+          stroke={isLight ? "#d1d5db" : "#2a2a32"}
           strokeWidth="2.5"
           strokeLinecap="round"
         />
         <path
           d="M 4 16 A 12 12 0 0 1 28 16"
           fill="none"
-          stroke={pct > 0.85 ? "#e10600" : "#22c55e"}
+          stroke={pct > 0.85 ? "#e10600" : isLight ? "#15803d" : "#22c55e"}
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeDasharray={arcLen}
           strokeDashoffset={dashOffset}
         />
       </svg>
-      <span className="tabular-telemetry -mt-2 text-xs font-bold leading-none text-white">
+      <span className="tabular-telemetry -mt-2 text-xs font-bold leading-none text-[var(--text-primary)]">
         {formatGear(gear)}
       </span>
     </div>
@@ -120,10 +122,18 @@ function GearArc({ gear, rpm }: { gear: number; rpm: number }) {
 function MiniSectorGroups({
   miniSectors,
   compact = false,
+  isLight,
 }: {
   miniSectors: number[];
   compact?: boolean;
+  isLight: boolean;
 }) {
+  const colors: Record<number, string> = {
+    0: isLight ? "#d4d8e1" : "#3f3f46",
+    1: "var(--sector-yellow)",
+    2: "var(--sector-green)",
+    3: "var(--sector-purple)",
+  };
   const groups = [
     miniSectors.slice(0, 8),
     miniSectors.slice(8, 16),
@@ -137,7 +147,7 @@ function MiniSectorGroups({
             <span
               key={bi}
               className={cn("rounded-[1px]", compact ? "h-2.5 w-[0.1875rem]" : "h-3 w-[0.25rem]")}
-              style={{ backgroundColor: MINI_SECTOR_COLORS[state] ?? "#3f3f46" }}
+              style={{ backgroundColor: colors[state] ?? colors[0] }}
             />
           ))}
         </div>
@@ -150,14 +160,17 @@ function getPersonalBestSectorColor(
   valueMs: number | null | undefined,
   overallBestMs: number | null | undefined
 ): string {
-  if (valueMs == null || valueMs <= 0) return "text-zinc-400";
+  if (valueMs == null || valueMs <= 0) return "text-[var(--text-muted)]";
   if (overallBestMs != null && overallBestMs > 0 && valueMs <= overallBestMs) {
-    return "text-[#a855f7] font-semibold";
+    return "text-[var(--sector-purple)] font-semibold";
   }
-  return "text-[#22c55e]";
+  return "text-[var(--sector-green)]";
 }
 
 export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: TimingTowerProps) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
   const sorted = [...cars]
     .filter((c) => c.connected)
     .sort((a, b) => (a.position || 999) - (b.position || 999));
@@ -168,22 +181,22 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
   }, null);
 
   return (
-    <Card className="overflow-hidden border-[#26262b] bg-[#0e0e12]">
-      <CardHeader className="py-3 flex-wrap bg-[#121216]">
+    <Card className="overflow-hidden">
+      <CardHeader className="py-3 flex-wrap bg-[var(--bg-subtle)]">
         <div className="flex items-center gap-2">
           <Gauge className="size-4 text-[#e10600]" />
           <CardTitle>Live Timing</CardTitle>
           <CountPill count={sorted.length} />
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-300">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#a855f7]" /> 全场最佳
+            <span className="h-2 w-2 rounded-full bg-[var(--sector-purple)]" /> 全场最佳
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#22c55e]" /> 个人最佳 / DRS区
+            <span className="h-2 w-2 rounded-full bg-[var(--sector-green)]" /> 个人最佳 / DRS区
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#eab308]" /> 偏慢
+            <span className="h-2 w-2 rounded-full bg-[var(--sector-yellow)]" /> 偏慢
           </span>
         </div>
       </CardHeader>
@@ -195,9 +208,9 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
           description="车手进入赛道后这里会实时显示圈速与扇区遥测。"
         />
       ) : (
-        <div className="divide-y divide-[#1f1f26]">
+        <div className="divide-y divide-[var(--border-subtle)]">
           {/* Desktop Column Header */}
-          <div className="hidden lg:grid lg:grid-cols-[9.25rem_2.625rem_4.625rem_9.5rem_7.5rem_1fr_3.125rem] lg:gap-3 lg:px-4 items-center bg-[#0b0b0e] py-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+          <div className="hidden lg:grid lg:grid-cols-[9.25rem_2.625rem_4.625rem_9.5rem_7.5rem_1fr_3.125rem] lg:gap-3 lg:px-4 items-center bg-[var(--bg-subtle)] py-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
             <div>POS / DRIVER</div>
             <div className="text-center">CHG</div>
             <div className="text-center">GEAR</div>
@@ -218,23 +231,23 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
             const intervalMs = car.intervalMs ?? 0;
             const posChange = car.positionChange ?? 0;
 
-            let lastLapColorClass = "text-zinc-100";
+            let lastLapColorClass = "text-[var(--text-primary)]";
             if (lastLapInvalid) {
-              lastLapColorClass = "text-red-400 line-through";
+              lastLapColorClass = "text-[var(--accent-text)] line-through";
             } else if (
               car.lastLapMs &&
               car.lastLapMs > 0 &&
               overallBestLap &&
               car.lastLapMs <= overallBestLap
             ) {
-              lastLapColorClass = "text-[#a855f7] font-semibold";
+              lastLapColorClass = "text-[var(--sector-purple)] font-semibold";
             } else if (
               car.lastLapMs &&
               car.lastLapMs > 0 &&
               car.bestLapMs &&
               car.lastLapMs <= car.bestLapMs
             ) {
-              lastLapColorClass = "text-[#22c55e] font-medium";
+              lastLapColorClass = "text-[var(--sector-green)] font-medium";
             }
 
             const isBestOverall =
@@ -264,9 +277,10 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                 onClick={() => onSelectCar(isSelected ? null : car.carId)}
                 title={`${car.driverName} · ${car.carName || car.carModel}`}
                 className={cn(
-                  "cursor-pointer transition-colors bg-[#101014]/90 hover:bg-[#18181f]",
-                  isSelected && "bg-[#e10600]/12 hover:bg-[#e10600]/16 ring-1 ring-inset ring-[#e10600]/65"
+                  "cursor-pointer transition-colors hover:bg-[var(--bg-hover)]",
+                  isSelected && "ring-1 ring-inset ring-[#e10600]/65"
                 )}
+                style={isSelected ? { backgroundColor: "var(--row-selected-bg)" } : undefined}
               >
                 {/* Desktop Row (>= lg) */}
                 <div className="hidden lg:grid lg:grid-cols-[9.25rem_2.625rem_4.625rem_9.5rem_7.5rem_1fr_3.125rem] lg:gap-3 lg:px-4 items-center py-3">
@@ -275,7 +289,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                     <span
                       className={cn(
                         "tabular-telemetry w-5 text-center text-sm font-bold shrink-0",
-                        isLeader ? "text-[#a855f7]" : "text-zinc-100"
+                        isLeader ? "text-[var(--sector-purple)]" : "text-[var(--text-primary)]"
                       )}
                     >
                       {car.position || carNumber}
@@ -285,8 +299,8 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       className={cn(
                         "inline-flex items-stretch overflow-hidden rounded border transition-all shrink-0",
                         isSelected
-                          ? "border-white ring-1 ring-[#e10600] shadow-sm"
-                          : "border-[#2b2b34]"
+                          ? "border-[#e10600] ring-1 ring-[#e10600] shadow-sm"
+                          : "border-[var(--border-strong)]"
                       )}
                     >
                       <span
@@ -302,7 +316,9 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       <span
                         className={cn(
                           "tabular-telemetry flex items-center px-2 py-0.5 text-xs font-bold tracking-wider leading-4",
-                          isSelected ? "bg-[#e10600] text-white" : "bg-[#1a1a21] text-zinc-100"
+                          isSelected
+                            ? "bg-[#e10600] text-white"
+                            : "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
                         )}
                       >
                         {driverCode}
@@ -313,7 +329,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       to={`/drivers/${encodeURIComponent(car.driverGuid)}`}
                       onClick={(e) => e.stopPropagation()}
                       title={`查看 ${car.driverName} 档案`}
-                      className="text-zinc-500 hover:text-white p-0.5 rounded shrink-0"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-0.5 rounded shrink-0"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
@@ -324,20 +340,20 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
 
                   {/* 3. Gear / Speed */}
                   <div className="flex flex-col items-center justify-center leading-tight">
-                    <GearArc gear={car.gear} rpm={car.rpm} />
-                    <div className="mt-0.5 tabular-telemetry text-xs text-zinc-100 font-semibold whitespace-nowrap">
+                    <GearArc gear={car.gear} rpm={car.rpm} isLight={isLight} />
+                    <div className="mt-0.5 tabular-telemetry text-xs text-[var(--text-primary)] font-semibold whitespace-nowrap">
                       {Math.round(car.speedKmh)}
-                      <span className="ml-0.5 text-xs font-normal text-zinc-400">km/h</span>
+                      <span className="ml-0.5 text-xs font-normal text-[var(--text-muted)]">km/h</span>
                     </div>
                   </div>
 
                   {/* 4. LAST / BEST */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium tracking-wide text-zinc-400">LAST</span>
+                      <span className="text-xs font-medium tracking-wide text-[var(--text-muted)]">LAST</span>
                       <div className="flex items-center gap-1">
                         {lastLapInvalid && (
-                          <span className="rounded bg-red-500/20 border border-red-500/40 px-1 text-xs font-bold text-red-400 leading-4">
+                          <span className="rounded bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] px-1 text-xs font-bold text-[var(--badge-red-text)] leading-4">
                             INV
                           </span>
                         )}
@@ -347,11 +363,13 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium tracking-wide text-zinc-400">BEST</span>
+                      <span className="text-xs font-medium tracking-wide text-[var(--text-muted)]">BEST</span>
                       <span
                         className={cn(
                           "tabular-telemetry text-base leading-tight",
-                          isBestOverall ? "text-[#a855f7] font-semibold" : "text-zinc-200"
+                          isBestOverall
+                            ? "text-[var(--sector-purple)] font-semibold"
+                            : "text-[var(--text-secondary)]"
                         )}
                       >
                         {formatLapMs(car.bestLapMs)}
@@ -362,16 +380,18 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                   {/* 5. INT / LDR */}
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-xs font-medium tracking-wide text-zinc-400">INT</span>
+                      <span className="text-xs font-medium tracking-wide text-[var(--text-muted)]">INT</span>
                       {isLeader ? (
-                        <span className="text-xs font-bold tracking-wide text-[#a855f7]">LEADER</span>
+                        <span className="text-xs font-bold tracking-wide text-[var(--sector-purple)]">
+                          LEADER
+                        </span>
                       ) : (
                         <span
                           className={cn(
                             "tabular-telemetry inline-flex rounded-full border px-2 py-0.5 text-xs leading-tight",
                             isDrsGap
-                              ? "border-[#22c55e]/75 bg-[#22c55e]/12 text-[#4ade80] font-semibold"
-                              : "border-[#30303a] bg-[#14141a] text-zinc-200"
+                              ? "border-[var(--badge-green-border)] bg-[var(--badge-green-bg)] text-[var(--badge-green-text)] font-semibold"
+                              : "border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
                           )}
                         >
                           {intText}
@@ -379,11 +399,11 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-xs font-medium tracking-wide text-zinc-400">LDR</span>
+                      <span className="text-xs font-medium tracking-wide text-[var(--text-muted)]">LDR</span>
                       <span
                         className={cn(
                           "tabular-telemetry text-xs",
-                          isLeader ? "font-semibold text-zinc-400" : "text-zinc-300"
+                          isLeader ? "font-semibold text-[var(--text-muted)]" : "text-[var(--text-secondary)]"
                         )}
                       >
                         {ldrText}
@@ -391,9 +411,9 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                     </div>
                   </div>
 
-                  {/* 6. 24 Mini Sectors + 2-Row Sector Times (Right-aligned) */}
+                  {/* 6. 24 Mini Sectors + 2-Row Sector Times */}
                   <div className="ml-auto w-full max-w-[17rem] space-y-1">
-                    <MiniSectorGroups miniSectors={miniSectors} />
+                    <MiniSectorGroups miniSectors={miniSectors} isLight={isLight} />
                     <div className="grid grid-cols-3 gap-x-3 text-right tabular-telemetry text-sm leading-tight">
                       <span className={cn(s1Color, s1Fallback && "opacity-75")}>
                         {formatSectorMs(s1Val)}
@@ -420,26 +440,25 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                   <div className="flex items-center justify-center" title="已完成圈数">
                     <div
                       className={cn(
-                        "flex h-9 w-9 flex-col items-center justify-center rounded-full border-2 bg-[#0b0b0f]",
-                        isLeader ? "border-[#a855f7]/70" : "border-[#32323c]"
+                        "flex h-9 w-9 flex-col items-center justify-center rounded-full border-2 bg-[var(--bg-subtle)]",
+                        isLeader ? "border-[var(--sector-purple)]" : "border-[var(--border-strong)]"
                       )}
                     >
-                      <span className="tabular-telemetry text-sm font-bold leading-none text-white">
+                      <span className="tabular-telemetry text-sm font-bold leading-none text-[var(--text-primary)]">
                         {car.lapsCompleted}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Mobile & Tablet Compact Card (< lg, 375px safe, zero horizontal overflow) */}
+                {/* Mobile & Tablet Compact Card (< lg) */}
                 <div className="lg:hidden px-3 py-3 space-y-2.5">
-                  {/* Line 1: Pos + Car Badge + LAST/BEST + INT pill */}
                   <div className="flex items-center justify-between gap-2 min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className={cn(
                           "tabular-telemetry w-5 text-center text-sm font-bold shrink-0",
-                          isLeader ? "text-[#a855f7]" : "text-zinc-100"
+                          isLeader ? "text-[var(--sector-purple)]" : "text-[var(--text-primary)]"
                         )}
                       >
                         {car.position || carNumber}
@@ -447,7 +466,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       <div
                         className={cn(
                           "inline-flex items-stretch overflow-hidden rounded border shrink-0",
-                          isSelected ? "border-white ring-1 ring-[#e10600]" : "border-[#2b2b34]"
+                          isSelected ? "border-[#e10600] ring-1 ring-[#e10600]" : "border-[var(--border-strong)]"
                         )}
                       >
                         <span
@@ -463,7 +482,9 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                         <span
                           className={cn(
                             "tabular-telemetry px-1.5 py-0.5 text-xs font-bold tracking-wider",
-                            isSelected ? "bg-[#e10600] text-white" : "bg-[#1a1a21] text-zinc-100"
+                            isSelected
+                              ? "bg-[#e10600] text-white"
+                              : "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
                           )}
                         >
                           {driverCode}
@@ -473,7 +494,7 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                         to={`/drivers/${encodeURIComponent(car.driverGuid)}`}
                         onClick={(e) => e.stopPropagation()}
                         title={`查看 ${car.driverName} 档案`}
-                        className="text-zinc-500 hover:text-white shrink-0"
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </Link>
@@ -482,9 +503,9 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                     <div className="flex items-center gap-2 min-w-0 shrink-0">
                       <div className="text-right leading-tight space-y-0.5">
                         <div className="flex items-center justify-end gap-1">
-                          <span className="text-xs font-medium text-zinc-400">L</span>
+                          <span className="text-xs font-medium text-[var(--text-muted)]">L</span>
                           {lastLapInvalid && (
-                            <span className="rounded bg-red-500/20 px-1 text-xs font-bold text-red-400">
+                            <span className="rounded bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] px-1 text-xs font-bold text-[var(--badge-red-text)]">
                               INV
                             </span>
                           )}
@@ -493,11 +514,13 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                           </span>
                         </div>
                         <div className="flex items-center justify-end gap-1">
-                          <span className="text-xs font-medium text-zinc-400">B</span>
+                          <span className="text-xs font-medium text-[var(--text-muted)]">B</span>
                           <span
                             className={cn(
                               "tabular-telemetry text-sm",
-                              isBestOverall ? "text-[#a855f7] font-semibold" : "text-zinc-200"
+                              isBestOverall
+                                ? "text-[var(--sector-purple)] font-semibold"
+                                : "text-[var(--text-secondary)]"
                             )}
                           >
                             {formatLapMs(car.bestLapMs)}
@@ -506,14 +529,16 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                       </div>
 
                       {isLeader ? (
-                        <span className="text-xs font-bold text-[#a855f7] shrink-0">LDR</span>
+                        <span className="text-xs font-bold text-[var(--sector-purple)] shrink-0">
+                          LDR
+                        </span>
                       ) : (
                         <span
                           className={cn(
                             "tabular-telemetry inline-flex rounded-full border px-2 py-0.5 text-xs shrink-0",
                             isDrsGap
-                              ? "border-[#22c55e]/75 bg-[#22c55e]/12 text-[#4ade80] font-semibold"
-                              : "border-[#30303a] bg-[#14141a] text-zinc-200"
+                              ? "border-[var(--badge-green-border)] bg-[var(--badge-green-bg)] text-[var(--badge-green-text)] font-semibold"
+                              : "border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)]"
                           )}
                         >
                           {intText}
@@ -522,10 +547,9 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                     </div>
                   </div>
 
-                  {/* Line 2: 24 Mini Sectors + S1/S2/S3 Current/Last Row */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex-1 min-w-0 space-y-1.5">
-                      <MiniSectorGroups miniSectors={miniSectors} compact />
+                      <MiniSectorGroups miniSectors={miniSectors} compact isLight={isLight} />
                       <div className="grid grid-cols-3 gap-x-2 text-right tabular-telemetry text-sm">
                         <span className={cn(s1Color, s1Fallback && "opacity-75")}>
                           {formatSectorMs(s1Val)}
@@ -540,11 +564,11 @@ export function TimingTower({ cars, bestSectors, selectedCarId, onSelectCar }: T
                     <div
                       title="已完成圈数"
                       className={cn(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-[#0b0b0f]",
-                        isLeader ? "border-[#a855f7]/70" : "border-[#32323c]"
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 bg-[var(--bg-subtle)]",
+                        isLeader ? "border-[var(--sector-purple)]" : "border-[var(--border-strong)]"
                       )}
                     >
-                      <span className="tabular-telemetry text-xs font-bold text-white">
+                      <span className="tabular-telemetry text-xs font-bold text-[var(--text-primary)]">
                         {car.lapsCompleted}
                       </span>
                     </div>

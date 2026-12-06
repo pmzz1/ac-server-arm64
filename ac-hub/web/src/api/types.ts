@@ -386,6 +386,17 @@ export interface ContentCar {
   brand: string;
   skins: string[];
   hasDataAcd: boolean;
+  class?: string;
+  hasPreview?: boolean;
+  hasBadge?: boolean;
+  specs?: {
+    bhp?: string;
+    torque?: string;
+    weight?: string;
+    topSpeed?: string;
+    acceleration?: string;
+    pwratio?: string;
+  };
 }
 
 export interface ContentTrack {

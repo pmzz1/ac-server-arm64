@@ -140,3 +140,178 @@ func TestLiveWebSocketSnapshot(t *testing.T) {
 		t.Fatalf("expected initial snapshot message, got %s err=%v", string(data), err)
 	}
 }
+
+func TestCarPreviewAndBadgeEndpoints(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+
+	acDir := t.TempDir()
+	// Car 1: ui/preview.jpg + ui/badge.png
+	car1UI := filepath.Join(acDir, "content", "cars", "tatuusfa1", "ui")
+	if err := os.MkdirAll(car1UI, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jpgBytes := []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0xff, 0xd9}
+	pngBytes := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
+	if err := os.WriteFile(filepath.Join(car1UI, "preview.jpg"), jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(car1UI, "badge.png"), pngBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Car 2: fallback to skins/00_default/preview.jpg
+	car2Skin := filepath.Join(acDir, "content", "cars", "abarth500", "skins", "00_default")
+	if err := os.MkdirAll(car2Skin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(car2Skin, "preview.jpg"), jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config.Default()
+	cfg.ACServerDir = acDir
+	hub := live.NewHub(cfg, st, nil, nil, nil)
+	srv := NewServer(cfg, st, hub, nil)
+	router := srv.NewRouter(nil)
+
+	// 1. Direct ui/preview.jpg
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/cars/tatuusfa1/preview", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("expected 200 image/jpeg for ui/preview.jpg, got %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+
+	// 2. ui/badge.png
+	recBadge := httptest.NewRecorder()
+	router.ServeHTTP(recBadge, httptest.NewRequest(http.MethodGet, "/api/cars/tatuusfa1/badge", nil))
+	if recBadge.Code != http.StatusOK || recBadge.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("expected 200 image/png for badge, got %d %s", recBadge.Code, recBadge.Header().Get("Content-Type"))
+	}
+
+	// 3. Skin preview fallback
+	recSkin := httptest.NewRecorder()
+	router.ServeHTTP(recSkin, httptest.NewRequest(http.MethodGet, "/api/cars/abarth500/preview", nil))
+	if recSkin.Code != http.StatusOK || recSkin.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("expected 200 image/jpeg for skin preview fallback, got %d %s", recSkin.Code, recSkin.Header().Get("Content-Type"))
+	}
+
+	// 4. Missing car returns 404
+	recMissing := httptest.NewRecorder()
+	router.ServeHTTP(recMissing, httptest.NewRequest(http.MethodGet, "/api/cars/nonexistent_car/preview", nil))
+	if recMissing.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing car preview, got %d", recMissing.Code)
+	}
+
+	// 5. Path traversal rejected (400 or 404)
+	for _, bad := range []string{"/api/cars/..%2F..%2Fetc/preview", "/api/cars/..%5Csecret/badge", "/api/cars/./preview"} {
+		recBad := httptest.NewRecorder()
+		router.ServeHTTP(recBad, httptest.NewRequest(http.MethodGet, bad, nil))
+		if recBad.Code != http.StatusBadRequest && recBad.Code != http.StatusNotFound {
+			t.Fatalf("expected 400/404 for traversal %s, got %d", bad, recBad.Code)
+		}
+	}
+
+	// 6. Symlinked file and symlinked parent directory outside carsRoot must be rejected
+	outsideDir := t.TempDir()
+	secretFile := filepath.Join(outsideDir, "secret.jpg")
+	if err := os.WriteFile(secretFile, jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	symCarUI := filepath.Join(acDir, "content", "cars", "sym_file_car", "ui")
+	if err := os.MkdirAll(symCarUI, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secretFile, filepath.Join(symCarUI, "preview.jpg")); err == nil {
+		recSymFile := httptest.NewRecorder()
+		router.ServeHTTP(recSymFile, httptest.NewRequest(http.MethodGet, "/api/cars/sym_file_car/preview", nil))
+		if recSymFile.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for symlinked preview file, got %d", recSymFile.Code)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(outsideDir, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outsideDir, "ui", "preview.jpg"), jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outsideDir, filepath.Join(acDir, "content", "cars", "sym_dir_car")); err == nil {
+		recSymDir := httptest.NewRecorder()
+		router.ServeHTTP(recSymDir, httptest.NewRequest(http.MethodGet, "/api/cars/sym_dir_car/preview", nil))
+		if recSymDir.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for symlinked car directory, got %d", recSymDir.Code)
+		}
+	}
+	// Symlinked intermediate ui directory staying inside carsRoot must also be rejected (matches admin scanner)
+	symIntermCar := filepath.Join(acDir, "content", "cars", "sym_interm_car")
+	if err := os.MkdirAll(symIntermCar, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(car1UI, filepath.Join(symIntermCar, "ui")); err == nil {
+		recSymInterm := httptest.NewRecorder()
+		router.ServeHTTP(recSymInterm, httptest.NewRequest(http.MethodGet, "/api/cars/sym_interm_car/preview", nil))
+		if recSymInterm.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for symlinked intermediate ui dir, got %d", recSymInterm.Code)
+		}
+	}
+
+	// 7. ETag-only revalidation detects fallback from newer ui/preview.jpg to older skin preview
+	etagCar := filepath.Join(acDir, "content", "cars", "etag_car")
+	if err := os.MkdirAll(filepath.Join(etagCar, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(etagCar, "skins", "00_default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skinBytes := []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'S', 'K', 'I', 'N', 0x00, 0xff, 0xd9}
+	skinFile := filepath.Join(etagCar, "skins", "00_default", "preview.jpg")
+	uiFile := filepath.Join(etagCar, "ui", "preview.jpg")
+	if err := os.WriteFile(skinFile, skinBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(uiFile, jpgBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	newTime := time.Now().Add(-1 * time.Minute).Truncate(time.Second)
+	_ = os.Chtimes(skinFile, oldTime, oldTime)
+	_ = os.Chtimes(uiFile, newTime, newTime)
+
+	rec1 := httptest.NewRecorder()
+	router.ServeHTTP(rec1, httptest.NewRequest(http.MethodGet, "/api/cars/etag_car/preview", nil))
+	if rec1.Code != http.StatusOK || rec1.Header().Get("ETag") == "" || rec1.Header().Get("Last-Modified") != "" {
+		t.Fatalf("expected 200 with ETag and no Last-Modified, got %d etag=%q lm=%q", rec1.Code, rec1.Header().Get("ETag"), rec1.Header().Get("Last-Modified"))
+	}
+	etag1 := rec1.Header().Get("ETag")
+
+	// Matching ETag returns 304
+	req304 := httptest.NewRequest(http.MethodGet, "/api/cars/etag_car/preview", nil)
+	req304.Header.Set("If-None-Match", etag1)
+	rec304 := httptest.NewRecorder()
+	router.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for matching ETag, got %d", rec304.Code)
+	}
+
+	// Remove newer ui/preview.jpg so older skin preview takes over; both ETag and date-only revalidation must return 200
+	if err := os.Remove(uiFile); err != nil {
+		t.Fatal(err)
+	}
+	reqFallback := httptest.NewRequest(http.MethodGet, "/api/cars/etag_car/preview", nil)
+	reqFallback.Header.Set("If-None-Match", etag1)
+	recFallback := httptest.NewRecorder()
+	router.ServeHTTP(recFallback, reqFallback)
+	if recFallback.Code != http.StatusOK || recFallback.Header().Get("ETag") == etag1 || string(recFallback.Body.Bytes()) != string(skinBytes) {
+		t.Fatalf("expected 200 with new ETag and skin bytes on fallback, got code=%d etag=%q", recFallback.Code, recFallback.Header().Get("ETag"))
+	}
+	reqDateOnly := httptest.NewRequest(http.MethodGet, "/api/cars/etag_car/preview", nil)
+	reqDateOnly.Header.Set("If-Modified-Since", newTime.UTC().Format(http.TimeFormat))
+	recDateOnly := httptest.NewRecorder()
+	router.ServeHTTP(recDateOnly, reqDateOnly)
+	if recDateOnly.Code != http.StatusOK || string(recDateOnly.Body.Bytes()) != string(skinBytes) {
+		t.Fatalf("expected 200 for If-Modified-Since-only fallback request, got code=%d", recDateOnly.Code)
+	}
+}

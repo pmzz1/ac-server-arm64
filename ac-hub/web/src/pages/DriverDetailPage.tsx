@@ -36,7 +36,7 @@ export function DriverDetailPage() {
     enabled: Boolean(decodedGuid),
   });
 
-  useDocumentTitle(data?.driver?.name || "Drivers");
+  useDocumentTitle(data?.driver?.name || "车手");
 
   const { data: sessions = [] } = useQuery({
     queryKey: ["sessions", 15],
@@ -65,7 +65,11 @@ export function DriverDetailPage() {
   }, [data?.progression, activeCombo]);
 
   if (isLoading) {
-    return <div className="py-16 text-center text-sm text-zinc-300">正在加载车手详情...</div>;
+    return (
+      <div className="py-16 text-center text-sm text-[var(--text-secondary)]">
+        正在加载车手详情...
+      </div>
+    );
   }
 
   if (!data) {
@@ -88,12 +92,16 @@ export function DriverDetailPage() {
         <div className="space-y-1 min-w-0 max-w-full">
           <Link
             to="/drivers"
-            className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-white"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> 返回车手列表
           </Link>
-          <h1 className="text-xl sm:text-2xl font-bold text-white break-words">{driver.name}</h1>
-          <p className="tabular-telemetry text-xs text-zinc-400 break-all">GUID: {driver.guid}</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] break-words">
+            {driver.name}
+          </h1>
+          <p className="tabular-telemetry text-xs text-[var(--text-muted)] break-all">
+            GUID: {driver.guid}
+          </p>
         </div>
       </div>
 
@@ -101,39 +109,39 @@ export function DriverDetailPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         <Card>
           <CardContent className="p-4 sm:p-5">
-            <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">LAPS</div>
-            <div className="mt-1 tabular-telemetry text-2xl font-bold text-white">
+            <div className="text-xs font-semibold tracking-wide text-[var(--text-muted)]">总圈数</div>
+            <div className="mt-1 tabular-telemetry text-2xl font-bold text-[var(--text-primary)]">
               {driver.totalLaps}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#22c55e]" /> VALID
+            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--sector-green)]" /> 有效圈
             </div>
-            <div className="mt-1 tabular-telemetry text-2xl font-bold text-[#22c55e]">
+            <div className="mt-1 tabular-telemetry text-2xl font-bold text-[var(--sector-green)]">
               {driver.validLaps}{" "}
-              <span className="text-sm font-normal text-zinc-300">({validRate}%)</span>
+              <span className="text-sm font-normal text-[var(--text-secondary)]">({validRate}%)</span>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              <Calendar className="h-3.5 w-3.5 text-sky-400" /> FIRST SEEN
+            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+              <Calendar className="h-3.5 w-3.5 text-sky-500" /> 首次记录
             </div>
-            <div className="mt-1.5 tabular-telemetry text-sm font-semibold text-zinc-100">
+            <div className="mt-1.5 tabular-telemetry text-sm font-semibold text-[var(--text-primary)]">
               {formatTimestamp(driver.firstSeen)}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              <History className="h-3.5 w-3.5 text-amber-400" /> LAST SEEN
+            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+              <History className="h-3.5 w-3.5 text-amber-500" /> 最近在线
             </div>
-            <div className="mt-1.5 text-sm font-semibold text-zinc-100">
+            <div className="mt-1.5 text-sm font-semibold text-[var(--text-primary)]">
               {formatRelativeTime(driver.lastSeen)}
             </div>
           </CardContent>
@@ -145,7 +153,7 @@ export function DriverDetailPage() {
         <CardHeader className="flex-wrap">
           <div className="flex items-center gap-2">
             <TrendingUp className="size-4 text-[#e10600]" />
-            <CardTitle>Progress</CardTitle>
+            <CardTitle>圈速趋势</CardTitle>
           </div>
           {combos.length > 0 && (
             <div className="w-full sm:w-72">
@@ -169,8 +177,8 @@ export function DriverDetailPage() {
         <Card className="lg:col-span-7 overflow-hidden">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Trophy className="size-4 text-[#a855f7]" />
-              <CardTitle>Personal Bests</CardTitle>
+              <Trophy className="size-4 text-[var(--sector-purple)]" />
+              <CardTitle>个人最佳 (PB)</CardTitle>
               <CountPill count={pbs.length} />
             </div>
           </CardHeader>
@@ -184,8 +192,8 @@ export function DriverDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>TRACK</TableHead>
-                  <TableHead>CAR</TableHead>
+                  <TableHead>赛道</TableHead>
+                  <TableHead>车型</TableHead>
                   <TableHead className="text-right">BEST</TableHead>
                   <TableHead className="text-right">S1 / S2 / S3</TableHead>
                 </TableRow>
@@ -193,16 +201,16 @@ export function DriverDetailPage() {
               <TableBody>
                 {pbs.map((pb) => (
                   <TableRow key={`${pb.trackId}-${pb.carModel}-${pb.lapId}`}>
-                    <TableCell className="font-medium text-zinc-100">
+                    <TableCell className="font-medium text-[var(--text-primary)]">
                       {formatTrackName(undefined, pb.trackId)}
                     </TableCell>
-                    <TableCell className="text-sm text-zinc-300">
+                    <TableCell className="text-sm text-[var(--text-secondary)]">
                       {formatCarName(pb.carName, pb.carModel)}
                     </TableCell>
-                    <TableCell className="text-right tabular-telemetry font-bold text-[#22c55e]">
+                    <TableCell className="text-right tabular-telemetry font-bold text-[var(--sector-green)]">
                       {formatLapMs(pb.lapMs)}
                     </TableCell>
-                    <TableCell className="text-right tabular-telemetry text-xs text-zinc-300 whitespace-nowrap">
+                    <TableCell className="text-right tabular-telemetry text-xs text-[var(--text-secondary)] whitespace-nowrap">
                       {formatSectorMs(pb.s1Ms)} / {formatSectorMs(pb.s2Ms)} / {formatSectorMs(pb.s3Ms)}
                     </TableCell>
                   </TableRow>
@@ -216,7 +224,7 @@ export function DriverDetailPage() {
           <CardHeader>
             <div className="flex items-center gap-2">
               <History className="size-4 text-[#e10600]" />
-              <CardTitle>Recent Sessions</CardTitle>
+              <CardTitle>近期场次</CardTitle>
               <CountPill count={sessions.length} />
             </div>
           </CardHeader>
@@ -224,7 +232,7 @@ export function DriverDetailPage() {
             {sessions.length === 0 ? (
               <EmptyState
                 icon={History}
-                title="暂无历史会话"
+                title="暂无历史场次"
                 description="服务器结束或进行会话后会在这里列出。"
               />
             ) : (
@@ -232,20 +240,20 @@ export function DriverDetailPage() {
                 <Link
                   key={s.id}
                   to={`/sessions/${encodeURIComponent(s.id)}`}
-                  className="flex items-center justify-between gap-2 rounded-md border border-[#24242b] bg-[#0e0e11] px-3 py-2.5 text-sm hover:border-[#e10600]/60 transition-colors"
+                  className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5 text-sm hover:border-[#e10600]/60 transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <Badge variant="outline">{sessionTypeShort(s.type)}</Badge>
-                      <span className="font-semibold text-zinc-100 truncate">
+                      <span className="font-semibold text-[var(--text-primary)] truncate">
                         {formatTrackName(s.trackName, s.trackId)}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-zinc-400">
+                    <div className="mt-1 text-xs text-[var(--text-muted)]">
                       {formatTimestamp(s.startedAt)} · {s.driverCount} 车手 · {s.lapCount} 圈
                     </div>
                   </div>
-                  <span className="text-xs font-medium text-[#ff6862] shrink-0">详情 →</span>
+                  <span className="text-xs font-medium text-[var(--accent-text)] shrink-0">详情 →</span>
                 </Link>
               ))
             )}
@@ -258,7 +266,7 @@ export function DriverDetailPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <TrendingUp className="size-4 text-[#e10600]" />
-            <CardTitle>Recent Laps</CardTitle>
+            <CardTitle>近期跑圈</CardTitle>
             <CountPill count={recentLaps.length} />
           </div>
         </CardHeader>
@@ -272,27 +280,27 @@ export function DriverDetailPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>TRACK</TableHead>
-                <TableHead>CAR</TableHead>
+                <TableHead>赛道</TableHead>
+                <TableHead>车型</TableHead>
                 <TableHead className="text-right">BEST</TableHead>
                 <TableHead className="text-right">S1 / S2 / S3</TableHead>
-                <TableHead className="text-center">STATUS</TableHead>
-                <TableHead className="text-right">DATE</TableHead>
+                <TableHead className="text-center">状态</TableHead>
+                <TableHead className="text-right">时间</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {recentLaps.map((lap) => (
                 <TableRow key={lap.lapId}>
-                  <TableCell className="text-zinc-100">
+                  <TableCell className="text-[var(--text-primary)]">
                     {formatTrackName(undefined, lap.trackId)}
                   </TableCell>
-                  <TableCell className="text-sm text-zinc-300">
+                  <TableCell className="text-sm text-[var(--text-secondary)]">
                     {formatCarName(lap.carName, lap.carModel)}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry font-semibold text-white">
+                  <TableCell className="text-right tabular-telemetry font-semibold text-[var(--text-primary)]">
                     {formatLapMs(lap.lapMs)}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry text-xs text-zinc-300 whitespace-nowrap">
+                  <TableCell className="text-right tabular-telemetry text-xs text-[var(--text-secondary)] whitespace-nowrap">
                     {formatSectorMs(lap.s1Ms)} / {formatSectorMs(lap.s2Ms)} / {formatSectorMs(lap.s3Ms)}
                   </TableCell>
                   <TableCell className="text-center">
@@ -304,7 +312,7 @@ export function DriverDetailPage() {
                       <Badge variant="yellow">Cut ({lap.cuts})</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-telemetry text-xs text-zinc-400">
+                  <TableCell className="text-right tabular-telemetry text-xs text-[var(--text-muted)]">
                     {formatTimestamp(lap.recordedAt)}
                   </TableCell>
                 </TableRow>

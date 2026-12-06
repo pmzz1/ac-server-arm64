@@ -27,18 +27,18 @@ export function LoginView({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <div className="mx-auto max-w-md py-12">
-      <Card className="border-[#2e2e36]">
+      <Card className="border-[var(--border-strong)]">
         <CardHeader>
           <div className="flex items-center gap-2">
             <Lock className="size-4 text-[#e10600]" />
-            <CardTitle>Sign in</CardTitle>
+            <CardTitle>管理员登录</CardTitle>
           </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Username
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                用户名
               </label>
               <Input
                 value={username}
@@ -48,8 +48,8 @@ export function LoginView({ onSuccess }: { onSuccess: () => void }) {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Password
+              <label className="mb-1.5 block text-xs font-semibold tracking-wide text-[var(--text-muted)]">
+                密码
               </label>
               <Input
                 type="password"
@@ -62,7 +62,14 @@ export function LoginView({ onSuccess }: { onSuccess: () => void }) {
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 rounded-md border border-red-800/60 bg-red-950/50 px-3 py-2 text-sm text-red-300 leading-relaxed">
+              <div
+                className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm leading-relaxed"
+                style={{
+                  backgroundColor: "var(--alert-err-bg)",
+                  borderColor: "var(--alert-err-border)",
+                  color: "var(--alert-err-text)",
+                }}
+              >
                 <ShieldAlert className="size-4 shrink-0" />
                 <span>{error}</span>
               </div>

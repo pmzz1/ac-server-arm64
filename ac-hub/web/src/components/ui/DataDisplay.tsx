@@ -13,7 +13,7 @@ export function Tabs<T extends string>({ value, onChange, items, className }: Ta
   return (
     <div
       className={cn(
-        "inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#26262b] bg-[#0e0e11] p-1",
+        "inline-flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1",
         className
       )}
     >
@@ -27,8 +27,8 @@ export function Tabs<T extends string>({ value, onChange, items, className }: Ta
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap",
               active
-                ? "bg-[#1e1e24] text-white shadow-sm border border-[#32323b]"
-                : "text-zinc-400 hover:text-zinc-200 border border-transparent"
+                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm border border-[var(--border-strong)]"
+                : "text-[var(--text-muted)] hover:text-[var(--text-primary)] border border-transparent"
             )}
           >
             {item.icon}
@@ -49,17 +49,22 @@ export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTab
 }
 
 export function TableHeader({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn("border-b border-[#26262b] bg-[#0f0f12]", className)} {...props} />;
+  return (
+    <thead
+      className={cn("border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]", className)}
+      {...props}
+    />
+  );
 }
 
 export function TableBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody className={cn("divide-y divide-[#1f1f24]", className)} {...props} />;
+  return <tbody className={cn("divide-y divide-[var(--border-subtle)]", className)} {...props} />;
 }
 
 export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
-      className={cn("transition-colors hover:bg-[#19191e]", className)}
+      className={cn("transition-colors hover:bg-[var(--bg-hover)]", className)}
       {...props}
     />
   );
@@ -69,7 +74,7 @@ export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTa
   return (
     <th
       className={cn(
-        "h-10 px-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-zinc-400 whitespace-nowrap",
+        "h-10 px-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)] whitespace-nowrap",
         className
       )}
       {...props}
@@ -92,19 +97,19 @@ export interface DialogProps {
 export function Dialog({ open, onClose, title, children, maxWidthClass = "max-w-lg" }: DialogProps) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
       <div
         className={cn(
-          "w-full rounded-lg border border-[#2c2c34] bg-[#131316] shadow-2xl",
+          "w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl",
           maxWidthClass
         )}
       >
-        <div className="flex items-center justify-between border-b border-[#26262b] px-4 py-3 sm:px-5">
-          <h4 className="text-base font-semibold text-zinc-100">{title}</h4>
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5">
+          <h4 className="text-base font-semibold text-[var(--text-primary)]">{title}</h4>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white cursor-pointer"
+            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

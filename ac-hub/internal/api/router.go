@@ -63,6 +63,8 @@ func (s *Server) MountPublicRoutes(r chi.Router) {
 	r.Get("/api/live/ws", s.handleLiveWS)
 	r.Get("/api/tracks", s.handleTracks)
 	r.Get("/api/cars", s.handleCars)
+	r.Get("/api/cars/{model}/preview", s.handleCarPreview)
+	r.Get("/api/cars/{model}/badge", s.handleCarBadge)
 	r.Get("/api/tracks/map", s.handleTrackMap)
 	r.Get("/api/tracks/map.png", s.handleTrackMapPNG)
 	r.Get("/api/tracks/{id}/map", s.handleTrackMap)

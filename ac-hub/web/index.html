@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" class="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,8 +7,26 @@
     <link rel="apple-touch-icon" href="/favicon.svg" />
     <meta name="theme-color" content="#0a0a0b" />
     <title>AC Hub</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("ac-hub-theme");
+          var root = document.documentElement;
+          root.classList.remove("dark", "light");
+          if (t === "light") {
+            root.classList.add("light");
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute("content", "#f4f5f7");
+          } else {
+            root.classList.add("dark");
+          }
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#0a0a0b] text-zinc-100 antialiased selection:bg-[#e10600]/30 selection:text-white">
+  <body class="antialiased selection:bg-[#e10600]/30">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
