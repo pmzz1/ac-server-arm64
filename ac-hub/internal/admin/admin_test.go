@@ -587,6 +587,65 @@ EnableLegacyPluginInterface: false
 	}
 }
 
+func TestExtraCfgExactCasingDedupeAndBackup(t *testing.T) {
+	env := setupTestEnv(t, false)
+	cfgDir := filepath.Join(env.cfg.ACServerDir, "cfg")
+
+	if err := os.WriteFile(filepath.Join(cfgDir, "server_cfg.ini"), []byte("[SERVER]\nNAME=Before\nTRACK=spa\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "entry_list.ini"), []byte("[CAR_0]\nMODEL=tatuusfa1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dirtyExtra := `MinimumCSPVersion: 2651
+UseSteamAuth: true
+EnableUnlimitedP2P: true
+NetworkBubbleDistance: 500
+MinimumCspVersion: 2651
+EnableUnlimitedP2p: true
+`
+	if err := os.WriteFile(filepath.Join(cfgDir, "extra_cfg.yml"), []byte(dirtyExtra), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	full := defaultServerFullConfig()
+	full.Server.Name = "After"
+	full.ExtraCfg.MinimumCspVersion = 3044
+	full.ExtraCfg.EnableUnlimitedP2p = false
+
+	if err := env.mgr.writeServerFullConfig(full); err != nil {
+		t.Fatalf("writeServerFullConfig: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(cfgDir, "extra_cfg.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	if strings.Contains(text, "MinimumCspVersion:") {
+		t.Fatalf("unexpected wrong-cased MinimumCspVersion in output:\n%s", text)
+	}
+	if strings.Contains(text, "EnableUnlimitedP2p:") {
+		t.Fatalf("unexpected wrong-cased EnableUnlimitedP2p in output:\n%s", text)
+	}
+	if strings.Count(text, "MinimumCSPVersion:") != 1 || !strings.Contains(text, "MinimumCSPVersion: 3044") {
+		t.Fatalf("expected single exact MinimumCSPVersion: 3044, got:\n%s", text)
+	}
+	if strings.Count(text, "EnableUnlimitedP2P:") != 1 || !strings.Contains(text, "EnableUnlimitedP2P: false") {
+		t.Fatalf("expected single exact EnableUnlimitedP2P: false, got:\n%s", text)
+	}
+	if !strings.Contains(text, "NetworkBubbleDistance: 500") {
+		t.Fatalf("expected unknown key NetworkBubbleDistance preserved, got:\n%s", text)
+	}
+
+	prevDir := filepath.Join(env.cfg.ACServerDir, "cfg.achub_prev")
+	for _, name := range []string{"server_cfg.ini", "entry_list.ini", "extra_cfg.yml"} {
+		if _, err := os.Stat(filepath.Join(prevDir, name)); err != nil {
+			t.Fatalf("expected backup file %s in cfg.achub_prev: %v", name, err)
+		}
+	}
+}
+
 func TestPresetsImportCRUDAndApply409(t *testing.T) {
 	// Phase A (managed=false): preset auto-imported at startup, apply returns 409.
 	env := setupTestEnv(t, false)

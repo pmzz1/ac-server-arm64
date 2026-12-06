@@ -210,6 +210,10 @@ func (m *Manager) writeServerFullConfig(full ServerFullConfig) error {
 		return fmt.Errorf("create cfg dir: %w", err)
 	}
 
+	if err := backupCfgFiles(m.cfg.ACServerDir, cfgDir); err != nil {
+		return fmt.Errorf("backup cfg files: %w", err)
+	}
+
 	pluginAddr, pluginLocalPort := m.pluginEndpoints()
 	if err := writeServerCFGIni(filepath.Join(cfgDir, "server_cfg.ini"), full, pluginAddr, pluginLocalPort); err != nil {
 		return err
@@ -219,6 +223,32 @@ func (m *Manager) writeServerFullConfig(full ServerFullConfig) error {
 	}
 	if err := writeExtraCfgYaml(filepath.Join(cfgDir, "extra_cfg.yml"), full.ExtraCfg); err != nil {
 		return err
+	}
+	return nil
+}
+
+func backupCfgFiles(acServerDir, cfgDir string) error {
+	prevDir := filepath.Join(acServerDir, "cfg.achub_prev")
+	files := []string{"server_cfg.ini", "entry_list.ini", "extra_cfg.yml"}
+	copiedAny := false
+	for _, name := range files {
+		srcPath := filepath.Join(cfgDir, name)
+		data, err := os.ReadFile(srcPath)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !copiedAny {
+			if err := os.MkdirAll(prevDir, 0o755); err != nil {
+				return err
+			}
+			copiedAny = true
+		}
+		if err := os.WriteFile(filepath.Join(prevDir, name), data, 0o644); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -629,7 +659,7 @@ func readExtraCfgYaml(path string, dst *ExtraCfg) error {
 		return nil
 	}
 
-	if v := getMappingValue(root, "MinimumCspVersion"); v != nil {
+	if v := getMappingValue(root, "MinimumCSPVersion"); v != nil {
 		_ = v.Decode(&dst.MinimumCspVersion)
 	}
 	if v := getMappingValue(root, "UseSteamAuth"); v != nil {
@@ -650,7 +680,7 @@ func readExtraCfgYaml(path string, dst *ExtraCfg) error {
 	if v := getMappingValue(root, "EnableGlobalDrs"); v != nil {
 		_ = v.Decode(&dst.EnableGlobalDrs)
 	}
-	if v := getMappingValue(root, "EnableUnlimitedP2p"); v != nil {
+	if v := getMappingValue(root, "EnableUnlimitedP2P"); v != nil {
 		_ = v.Decode(&dst.EnableUnlimitedP2p)
 	}
 	if v := getMappingValue(root, "ForceLights"); v != nil {
@@ -675,14 +705,14 @@ func writeExtraCfgYaml(path string, extra ExtraCfg) error {
 	}
 
 	root := ensureDocumentMapping(&doc)
-	setScalarValue(root, "MinimumCspVersion", extra.MinimumCspVersion)
+	setScalarValue(root, "MinimumCSPVersion", extra.MinimumCspVersion)
 	setScalarValue(root, "UseSteamAuth", extra.UseSteamAuth)
 	setScalarValue(root, "EnableWeatherFx", extra.EnableWeatherFx)
 	setScalarValue(root, "EnableRealTime", extra.EnableRealTime)
 	setScalarValue(root, "EnableAi", extra.EnableAi)
 	setScalarValue(root, "EnableCarReset", extra.EnableCarReset)
 	setScalarValue(root, "EnableGlobalDrs", extra.EnableGlobalDrs)
-	setScalarValue(root, "EnableUnlimitedP2p", extra.EnableUnlimitedP2p)
+	setScalarValue(root, "EnableUnlimitedP2P", extra.EnableUnlimitedP2p)
 	setScalarValue(root, "ForceLights", extra.ForceLights)
 	setScalarValue(root, "ServerDescription", extra.ServerDescription)
 
@@ -731,7 +761,7 @@ func getMappingValue(mapping *yaml.Node, key string) *yaml.Node {
 		return nil
 	}
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
+		if strings.EqualFold(mapping.Content[i].Value, key) {
 			return mapping.Content[i+1]
 		}
 	}
@@ -743,38 +773,62 @@ func setScalarValue(mapping *yaml.Node, key string, val any) {
 	if err := encoded.Encode(val); err != nil {
 		return
 	}
+	found := false
+	cleaned := make([]*yaml.Node, 0, len(mapping.Content)+2)
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			// Preserve existing line/head comments if any.
-			encoded.HeadComment = mapping.Content[i+1].HeadComment
-			encoded.LineComment = mapping.Content[i+1].LineComment
-			mapping.Content[i+1] = &encoded
-			return
+		kNode := mapping.Content[i]
+		vNode := mapping.Content[i+1]
+		if strings.EqualFold(kNode.Value, key) {
+			if !found {
+				found = true
+				kNode.Value = key
+				encoded.HeadComment = vNode.HeadComment
+				encoded.LineComment = vNode.LineComment
+				cleaned = append(cleaned, kNode, &encoded)
+			}
+			// Drop any duplicate case-variant keys at the same mapping level.
+			continue
 		}
+		cleaned = append(cleaned, kNode, vNode)
 	}
-	mapping.Content = append(mapping.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
-		&encoded,
-	)
+	if !found {
+		cleaned = append(cleaned,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+			&encoded,
+		)
+	}
+	mapping.Content = cleaned
 }
 
 func ensureSubMapping(mapping *yaml.Node, key string) *yaml.Node {
+	var result *yaml.Node
+	cleaned := make([]*yaml.Node, 0, len(mapping.Content)+2)
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			if mapping.Content[i+1].Kind == yaml.MappingNode {
-				return mapping.Content[i+1]
+		kNode := mapping.Content[i]
+		vNode := mapping.Content[i+1]
+		if strings.EqualFold(kNode.Value, key) {
+			if result == nil {
+				kNode.Value = key
+				if vNode.Kind == yaml.MappingNode {
+					result = vNode
+				} else {
+					result = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+				}
+				cleaned = append(cleaned, kNode, result)
 			}
-			sub := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-			mapping.Content[i+1] = sub
-			return sub
+			continue
 		}
+		cleaned = append(cleaned, kNode, vNode)
 	}
-	sub := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	mapping.Content = append(mapping.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
-		sub,
-	)
-	return sub
+	if result == nil {
+		result = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		cleaned = append(cleaned,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+			result,
+		)
+	}
+	mapping.Content = cleaned
+	return result
 }
 
 func (m *Manager) handleGetConfig(w http.ResponseWriter, r *http.Request) {
