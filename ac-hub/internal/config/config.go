@@ -13,6 +13,7 @@ type PluginConfig struct {
 
 type ServerConfig struct {
 	Managed        bool   `yaml:"managed"`
+	AutoStart      bool   `yaml:"autostart"`
 	Binary         string `yaml:"binary"`
 	RestartBackoff bool   `yaml:"restart_backoff"`
 }
@@ -43,6 +44,7 @@ func Default() *Config {
 		},
 		Server: ServerConfig{
 			Managed:        false,
+			AutoStart:      true,
 			Binary:         "/opt/ac-server/AssettoServer",
 			RestartBackoff: true,
 		},

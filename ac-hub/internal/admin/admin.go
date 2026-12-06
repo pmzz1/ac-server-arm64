@@ -70,6 +70,11 @@ func New(cfg *config.Config, db *sql.DB, sender config.PluginSender, testNotifie
 	return m, nil
 }
 
+// StartServer starts the supervised AssettoServer subprocess when managed=true.
+func (m *Manager) StartServer() error {
+	return m.proc.Start()
+}
+
 // Close stops any supervised AssettoServer subprocess started by this Manager.
 func (m *Manager) Close() error {
 	if m.proc != nil {

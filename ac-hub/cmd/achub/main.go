@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -130,14 +131,26 @@ func run() error {
 		}
 	}()
 
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", cfg.Listen, err)
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("starting HTTP server", "listen", cfg.Listen)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 		close(errCh)
 	}()
+
+	if cfg.Server.Managed && cfg.Server.AutoStart {
+		logger.Info("auto-starting managed AssettoServer", "binary", cfg.Server.Binary)
+		if err := adminMgr.StartServer(); err != nil {
+			logger.Error("failed to auto-start AssettoServer", "err", err)
+		}
+	}
 
 	select {
 	case err := <-errCh:
@@ -152,6 +165,9 @@ func run() error {
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		logger.Warn("http shutdown error", "err", err)
+	}
+	if err := adminMgr.Close(); err != nil {
+		logger.Warn("admin manager close error", "err", err)
 	}
 	_ = udpClient.Close()
 	return nil

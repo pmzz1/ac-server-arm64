@@ -13,6 +13,8 @@ server:
   # Phase A (并行观察模式): false — 不接管 AssettoServer 进程
   # Phase B (全面接管模式): true  — 由 AC Hub 直接启停和守护 AssettoServer
   managed: false
+  # managed=true 时随 AC Hub 启动自动拉起 AssettoServer
+  autostart: true
   binary: /opt/ac-server/AssettoServer
   restart_backoff: true
 
