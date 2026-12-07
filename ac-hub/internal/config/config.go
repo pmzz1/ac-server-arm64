@@ -39,14 +39,22 @@ type CruiseAutopilotConfig struct {
 	TargetCPUPercent int    `yaml:"target_cpu_percent"`
 }
 
+type CruiseCar struct {
+	Model string `json:"model"`
+	Name  string `json:"name"`
+	Brand string `json:"brand"`
+}
+
 type CruiseConfig struct {
 	Enabled     bool                  `yaml:"enabled"`
 	Name        string                `yaml:"name"`
 	TrackLabel  string                `yaml:"track_label"`
+	TrackID     string                `yaml:"track_id"`
 	JoinURL     string                `yaml:"join_url"`
 	InfoURL     string                `yaml:"info_url"`
 	MainInfoURL string                `yaml:"main_info_url"`
 	MaxPlayers  int                   `yaml:"max_players"`
+	Cars        []string              `yaml:"cars"`
 	Downloads   []CruiseDownload      `yaml:"downloads"`
 	Autopilot   CruiseAutopilotConfig `yaml:"autopilot"`
 }
@@ -55,13 +63,12 @@ type CruiseStatus struct {
 	Enabled          bool             `json:"enabled"`
 	Online           bool             `json:"online"`
 	Name             string           `json:"name"`
-	TrackLabel       string           `json:"trackLabel"`
+	TrackLabel       string           `json:"trackLabel,omitempty"`
+	TrackID          string           `json:"trackId,omitempty"`
 	JoinURL          string           `json:"joinUrl"`
 	ConnectedDrivers int              `json:"connectedDrivers"`
 	MaxClients       int              `json:"maxClients"`
-	AutopilotActive  bool             `json:"autopilotActive"`
-	AutopilotCars    int              `json:"autopilotCars"`
-	AutopilotAvgKmh  float64          `json:"autopilotAvgKmh"`
+	Cars             []CruiseCar      `json:"cars,omitempty"`
 	Downloads        []CruiseDownload `json:"downloads,omitempty"`
 }
 

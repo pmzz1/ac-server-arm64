@@ -154,7 +154,7 @@ func TestService_StrictInfoValidationOversizeAndNoRedirects(t *testing.T) {
 			// Only fetch InfoURL directly for the redirect check first
 			if tc.name == "redirect_rejected" {
 				redirectTargetHits.Store(0)
-				if _, _, ok := svc.fetchInfo(context.Background(), ts.URL); ok {
+				if _, _, _, ok := svc.fetchInfo(context.Background(), ts.URL); ok {
 					t.Fatal("expected redirect to fail fetchInfo")
 				}
 				if got := redirectTargetHits.Load(); got != 0 {
@@ -232,8 +232,8 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 
 	// 0. Main server /INFO is unavailable -> autopilot must stay paused even though SRP is online & empty.
 	time.Sleep(150 * time.Millisecond)
-	if st := svc.Status(); st == nil || !st.Online || st.AutopilotActive {
-		t.Fatalf("expected online with autopilot paused while main /INFO unavailable, got %+v", st)
+	if st := svc.Status(); st == nil || !st.Online || svc.AutopilotActive() {
+		t.Fatalf("expected online with autopilot paused while main /INFO unavailable, got %+v active=%v", st, svc.AutopilotActive())
 	}
 
 	// 1. Main server /INFO comes online with 0 clients -> autopilot starts.
@@ -241,16 +241,16 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		st := svc.Status()
-		if st != nil && st.Online && st.AutopilotActive && st.AutopilotAvgKmh > 20 {
+		if st != nil && st.Online && svc.AutopilotActive() {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
 	st := svc.Status()
-	if st == nil || !st.Online || !st.AutopilotActive {
-		t.Fatalf("expected online + autopilot active, got %+v", st)
+	if st == nil || !st.Online || !svc.AutopilotActive() {
+		t.Fatalf("expected online + autopilot active, got %+v active=%v", st, svc.AutopilotActive())
 	}
-	if st.MaxClients != 16 || st.AutopilotCars != 12 {
+	if st.MaxClients != 16 {
 		t.Fatalf("unexpected cruise caps: %+v", st)
 	}
 
@@ -258,12 +258,12 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 	mainClients.Store(1)
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if !svc.Status().AutopilotActive {
+		if !svc.AutopilotActive() {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	if svc.Status().AutopilotActive {
+	if svc.AutopilotActive() {
 		t.Fatal("expected autopilot to pause when main /INFO clients > 0")
 	}
 
@@ -271,7 +271,7 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 	srpClients.Store(2)
 	mainClients.Store(0)
 	time.Sleep(150 * time.Millisecond)
-	if svc.Status().AutopilotActive {
+	if svc.AutopilotActive() {
 		t.Fatal("expected autopilot to stay paused when srpClients > 0")
 	}
 	if svc.Status().ConnectedDrivers != 2 {
@@ -282,12 +282,12 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 	srpClients.Store(0)
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if svc.Status().AutopilotActive {
+		if svc.AutopilotActive() {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	if !svc.Status().AutopilotActive {
+	if !svc.AutopilotActive() {
 		t.Fatal("expected autopilot to resume when both servers have 0 drivers")
 	}
 
@@ -295,12 +295,12 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 	hubDrivers.Store(1)
 	deadline = time.Now().Add(1 * time.Second)
 	for time.Now().Before(deadline) {
-		if !svc.Status().AutopilotActive {
+		if !svc.AutopilotActive() {
 			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	if svc.Status().AutopilotActive {
+	if svc.AutopilotActive() {
 		t.Fatal("expected fast-path hubDrivers > 0 to pause autopilot")
 	}
 
@@ -331,5 +331,42 @@ func TestService_RejectsDuplicateMainAndCruiseEndpoint(t *testing.T) {
 	svc.pollOnce(context.Background())
 	if svc.shouldRunAutopilot() {
 		t.Fatal("expected autopilot blocked when InfoURL and MainInfoURL are identical")
+	}
+}
+
+func TestService_MalformedCarsFieldPreservesOccupancyAndModJSONCompat(t *testing.T) {
+	acDir := t.TempDir()
+	carUI := filepath.Join(acDir, "content", "cars", "mod_ae86", "ui")
+	if err := os.MkdirAll(carUI, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// UTF-8 BOM + literal newline inside description (common in AC mod ui_car.json)
+	rawUI := append([]byte{0xEF, 0xBB, 0xBF}, []byte("{\"name\":\"Toyota AE86 Initial D\",\"brand\":\"Toyota\",\"description\":\"line1\nline2\"}")...)
+	if err := os.WriteFile(filepath.Join(carUI, "ui_car.json"), rawUI, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Malformed cars type (object instead of array) must not invalidate valid occupancy.
+		_, _ = w.Write([]byte(`{"clients":3,"maxclients":16,"cars":{"bad":true}}`))
+	}))
+	defer ts.Close()
+
+	cfg := config.Default()
+	cfg.ACServerDir = acDir
+	cfg.Cruise = config.CruiseConfig{
+		Enabled: true,
+		InfoURL: ts.URL,
+		Cars:    []string{"mod_ae86"},
+	}
+	svc := NewService(cfg, func() int { return 0 }, nil)
+	svc.pollOnce(context.Background())
+
+	st := svc.Status()
+	if st == nil || !st.Online || st.ConnectedDrivers != 3 {
+		t.Fatalf("expected online with 3 drivers despite malformed cars field, got %+v", st)
+	}
+	if len(st.Cars) != 1 || st.Cars[0].Name != "Toyota AE86 Initial D" || st.Cars[0].Brand != "Toyota" {
+		t.Fatalf("expected mod_ae86 metadata parsed cleanly, got %+v", st.Cars)
 	}
 }

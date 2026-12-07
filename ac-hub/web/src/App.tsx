@@ -10,6 +10,7 @@ import { LeaderboardPage } from "@/pages/LeaderboardPage";
 import { DriversPage } from "@/pages/DriversPage";
 import { DriverDetailPage } from "@/pages/DriverDetailPage";
 import { SessionDetailPage } from "@/pages/SessionDetailPage";
+import { ShutokoPage } from "@/pages/ShutokoPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 
 const queryClient = new QueryClient({
@@ -100,6 +101,7 @@ function AppShell() {
           <Route path="/drivers" element={<DriversPage />} />
           <Route path="/drivers/:guid" element={<DriverDetailPage />} />
           <Route path="/sessions/:id" element={<SessionDetailPage />} />
+          <Route path="/shutoko" element={<ShutokoPage />} />
           <Route path="/admin/*" element={<AdminLayout />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

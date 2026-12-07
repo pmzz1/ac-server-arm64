@@ -4,6 +4,12 @@ export interface Vec3 {
   z: number;
 }
 
+export interface CruiseCar {
+  model: string;
+  name: string;
+  brand: string;
+}
+
 export interface CruiseDownload {
   label: string;
   description: string;
@@ -16,13 +22,12 @@ export interface CruiseStatus {
   enabled: boolean;
   online: boolean;
   name: string;
-  trackLabel: string;
+  trackLabel?: string;
+  trackId?: string;
   joinUrl: string;
   connectedDrivers: number;
   maxClients: number;
-  autopilotActive: boolean;
-  autopilotCars: number;
-  autopilotAvgKmh: number;
+  cars?: CruiseCar[];
   downloads?: CruiseDownload[];
 }
 

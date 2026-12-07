@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Award, Compass, ExternalLink, Menu, Moon, ShieldCheck, Sun, Users, X } from "lucide-react";
+import { Activity, Award, ExternalLink, Menu, Moon, ShieldCheck, Sun, Users, X } from "lucide-react";
 import { api, IS_MOCK } from "@/api/client";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/lib/theme";
@@ -26,10 +26,6 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
 
   const joinUrl = serverInfo?.joinUrl?.trim() || "";
   const cruise = serverInfo?.cruise?.enabled ? serverInfo.cruise : null;
-  const cruiseJoinUrl =
-    cruise && /^(https?:\/\/|acmanager:\/\/)/i.test((cruise.joinUrl ?? "").trim())
-      ? cruise.joinUrl.trim()
-      : "";
   const udpOk = serverInfo?.udpConnected ?? false;
   const themeLabel = theme === "dark" ? "切换白天模式" : "切换夜间模式";
 
@@ -78,10 +74,10 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                   end={item.end}
                   className={({ isActive }) =>
                     cn(
-                      "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                      "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors",
                       isActive
-                        ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)]"
-                        : "text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] border border-transparent"
+                        ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
+                        : "text-[color:var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[color:var(--text-primary)] border border-transparent"
                     )
                   }
                 >
@@ -90,6 +86,34 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                 </NavLink>
               );
             })}
+            {cruise && (
+              <NavLink
+                to="/shutoko"
+                className={({ isActive }) =>
+                  cn(
+                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+                    isActive
+                      ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
+                      : "text-[color:var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[color:var(--text-primary)] border border-transparent"
+                  )
+                }
+              >
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-extrabold leading-none tracking-tight text-white tabular-telemetry shrink-0",
+                    cruise.online
+                      ? "border-emerald-300/40 bg-[#007a4d] shadow-xs"
+                      : "border-[var(--border-subtle)] bg-[var(--text-muted)]"
+                  )}
+                >
+                  C1
+                </span>
+                <span className="font-bold tracking-wide">SHUTOKO</span>
+                <span className="tabular-telemetry text-sm font-semibold text-[color:var(--text-secondary)]">
+                  {cruise.online ? `${cruise.connectedDrivers}/${cruise.maxClients || 16}` : "—"}
+                </span>
+              </NavLink>
+            )}
           </nav>
         </div>
 
@@ -112,31 +136,6 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
           >
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </button>
-
-          {cruise && cruiseJoinUrl && (
-            <a
-              href={cruiseJoinUrl}
-              target="_blank"
-              rel="noreferrer"
-              title={
-                cruise.online
-                  ? `${cruise.name || "首都高巡航服"} (${cruise.connectedDrivers}/${cruise.maxClients || 16} 在线)`
-                  : `${cruise.name || "首都高巡航服"} (离线)`
-              }
-              className="hidden md:inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-[color:var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
-            >
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full shrink-0",
-                  cruise.online ? "bg-[#22c55e] shadow-[0_0_6px_#22c55e]" : "bg-[var(--text-muted)]"
-                )}
-              />
-              <span>首都高</span>
-              <span className="hidden lg:inline tabular-telemetry text-xs font-medium text-[color:var(--text-secondary)]">
-                {cruise.online ? `${cruise.connectedDrivers}/${cruise.maxClients || 16}` : "离线"}
-              </span>
-            </a>
-          )}
 
           {joinUrl ? (
             <a
@@ -195,22 +194,36 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
               </NavLink>
             );
           })}
-          {cruise && cruiseJoinUrl && (
-            <a
-              href={cruiseJoinUrl}
-              target="_blank"
-              rel="noreferrer"
+          {cruise && (
+            <NavLink
+              to="/shutoko"
               onClick={() => setDrawerOpen(false)}
-              className="flex items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm font-semibold text-[color:var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
+                  isActive
+                    ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
+                    : "text-[color:var(--text-secondary)] hover:bg-[var(--bg-surface)]"
+                )
+              }
             >
               <span className="inline-flex items-center gap-2">
-                <Compass className="size-4 text-[color:var(--sector-green)]" />
-                <span>进入首都高</span>
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-extrabold leading-none tracking-tight text-white tabular-telemetry shrink-0",
+                    cruise.online
+                      ? "border-emerald-300/40 bg-[#007a4d]"
+                      : "border-[var(--border-subtle)] bg-[var(--text-muted)]"
+                  )}
+                >
+                  C1
+                </span>
+                <span className="font-bold tracking-wide">SHUTOKO</span>
               </span>
-              <span className="tabular-telemetry text-xs text-[color:var(--text-secondary)]">
-                {cruise.online ? `${cruise.connectedDrivers}/${cruise.maxClients || 16} 在线` : "离线"}
+              <span className="tabular-telemetry text-sm font-semibold text-[color:var(--text-secondary)]">
+                {cruise.online ? `${cruise.connectedDrivers}/${cruise.maxClients || 16}` : "—"}
               </span>
-            </a>
+            </NavLink>
           )}
           <button
             type="button"
