@@ -180,7 +180,7 @@ export function ShutokoPage() {
                 </h1>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
                   <div className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
                     <Users className="h-4 w-4 text-[color:var(--sector-green)] shrink-0" />
@@ -200,16 +200,6 @@ export function ShutokoPage() {
                   </div>
                   <div className="mt-1.5 tabular-telemetry text-base sm:text-lg font-bold text-[color:var(--text-primary)]">
                     190 km
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-[color:var(--text-muted)]">
-                    <Car className="h-4 w-4 text-sky-500 shrink-0" />
-                    <span>TRAFFIC</span>
-                  </div>
-                  <div className="mt-1.5 text-base sm:text-lg font-bold text-[color:var(--text-primary)]">
-                    2-Way AI
                   </div>
                 </div>
               </div>
