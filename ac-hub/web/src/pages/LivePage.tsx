@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { TrackMapCanvas } from "@/components/live/TrackMapCanvas";
 import { TimingTower } from "@/components/live/TimingTower";
 import { EventFeed } from "@/components/live/EventFeed";
+import { CruiseBanner } from "@/components/live/CruiseBanner";
 
 interface LivePageProps {
   liveState: LiveSnapshot | null;
@@ -22,6 +23,12 @@ interface LivePageProps {
 export function LivePage({ liveState, wsConnected, lastWsAt }: LivePageProps) {
   useDocumentTitle("实时");
   const [selectedCarId, setSelectedCarId] = useState<number | null>(null);
+
+  const { data: serverInfo } = useQuery({
+    queryKey: ["server-info"],
+    queryFn: api.getServerInfo,
+    refetchInterval: 15000,
+  });
 
   const { data: fallbackSnapshot, dataUpdatedAt: fallbackUpdatedAt } = useQuery({
     queryKey: ["live-state"],
@@ -135,6 +142,9 @@ export function LivePage({ liveState, wsConnected, lastWsAt }: LivePageProps) {
           </div>
         </CardContent>
       </Card>
+
+      {/* Parallel 24/7 Shutoko Cruise Server Banner */}
+      {serverInfo?.cruise?.enabled && <CruiseBanner cruise={serverInfo.cruise} />}
 
       {/* Track Map + Event Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

@@ -4,6 +4,28 @@ export interface Vec3 {
   z: number;
 }
 
+export interface CruiseDownload {
+  label: string;
+  description: string;
+  code: string;
+  directUrl: string;
+  portalUrl: string;
+}
+
+export interface CruiseStatus {
+  enabled: boolean;
+  online: boolean;
+  name: string;
+  trackLabel: string;
+  joinUrl: string;
+  connectedDrivers: number;
+  maxClients: number;
+  autopilotActive: boolean;
+  autopilotCars: number;
+  autopilotAvgKmh: number;
+  downloads?: CruiseDownload[];
+}
+
 export interface ServerInfo {
   serverName: string;
   siteTitle: string;
@@ -16,6 +38,7 @@ export interface ServerInfo {
   joinUrl: string;
   managed: boolean;
   udpConnected: boolean;
+  cruise?: CruiseStatus;
 }
 
 export interface LiveSession {

@@ -19,6 +19,7 @@ import (
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/admin"
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/api"
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/config"
+	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/cruise"
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/live"
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/notify"
 	"github.com/pmzz1/ac-server-arm64/ac-hub/internal/store"
@@ -104,6 +105,9 @@ func run() error {
 	udpClient := acudp.NewClient(cfg.Plugin.Listen, cfg.Plugin.Send, cfg.RealtimeIntervalMs, logger)
 	hub := live.NewHub(cfg, st, notifier, udpClient, logger)
 
+	cruiseSvc := cruise.NewService(cfg, hub.ConnectedDrivers, logger)
+	hub.SetCruiseProvider(cruiseSvc.Status)
+
 	adminMgr, err := admin.New(cfg, st.DB(), udpClient, notifier, logger)
 	if err != nil {
 		return fmt.Errorf("init admin manager: %w", err)
@@ -124,6 +128,7 @@ func run() error {
 	defer stop()
 
 	go hub.RunBroadcaster(ctx)
+	go cruiseSvc.Start(ctx)
 	go func() {
 		logger.Info("starting Kunos UDP plugin listener", "listen", cfg.Plugin.Listen, "send", cfg.Plugin.Send)
 		if err := udpClient.Start(ctx, hub.HandlePacket); err != nil {

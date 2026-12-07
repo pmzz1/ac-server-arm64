@@ -24,6 +24,47 @@ type PublicConfig struct {
 	JoinURL    string `yaml:"join_url"`
 }
 
+type CruiseDownload struct {
+	Label       string `yaml:"label" json:"label"`
+	Description string `yaml:"description" json:"description"`
+	Code        string `yaml:"code" json:"code"`
+	DirectURL   string `yaml:"direct_url" json:"directUrl"`
+	PortalURL   string `yaml:"portal_url" json:"portalUrl"`
+}
+
+type CruiseAutopilotConfig struct {
+	Enabled          bool   `yaml:"enabled"`
+	SplinePath       string `yaml:"spline_path"`
+	CarCount         int    `yaml:"car_count"`
+	TargetCPUPercent int    `yaml:"target_cpu_percent"`
+}
+
+type CruiseConfig struct {
+	Enabled     bool                  `yaml:"enabled"`
+	Name        string                `yaml:"name"`
+	TrackLabel  string                `yaml:"track_label"`
+	JoinURL     string                `yaml:"join_url"`
+	InfoURL     string                `yaml:"info_url"`
+	MainInfoURL string                `yaml:"main_info_url"`
+	MaxPlayers  int                   `yaml:"max_players"`
+	Downloads   []CruiseDownload      `yaml:"downloads"`
+	Autopilot   CruiseAutopilotConfig `yaml:"autopilot"`
+}
+
+type CruiseStatus struct {
+	Enabled          bool             `json:"enabled"`
+	Online           bool             `json:"online"`
+	Name             string           `json:"name"`
+	TrackLabel       string           `json:"trackLabel"`
+	JoinURL          string           `json:"joinUrl"`
+	ConnectedDrivers int              `json:"connectedDrivers"`
+	MaxClients       int              `json:"maxClients"`
+	AutopilotActive  bool             `json:"autopilotActive"`
+	AutopilotCars    int              `json:"autopilotCars"`
+	AutopilotAvgKmh  float64          `json:"autopilotAvgKmh"`
+	Downloads        []CruiseDownload `json:"downloads,omitempty"`
+}
+
 type Config struct {
 	Listen             string       `yaml:"listen"`
 	DB                 string       `yaml:"db"`
@@ -31,6 +72,7 @@ type Config struct {
 	Plugin             PluginConfig `yaml:"plugin"`
 	Server             ServerConfig `yaml:"server"`
 	Public             PublicConfig `yaml:"public"`
+	Cruise             CruiseConfig `yaml:"cruise"`
 	RealtimeIntervalMs int          `yaml:"realtime_interval_ms"`
 }
 
@@ -53,6 +95,14 @@ func Default() *Config {
 			ServerName: "AC Hub Server",
 			SiteTitle:  "AC Hub",
 			JoinURL:    "",
+		},
+		Cruise: CruiseConfig{
+			Enabled: false,
+			Autopilot: CruiseAutopilotConfig{
+				Enabled:          false,
+				CarCount:         24,
+				TargetCPUPercent: 25,
+			},
 		},
 		RealtimeIntervalMs: 100,
 	}

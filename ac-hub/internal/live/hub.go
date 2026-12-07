@@ -111,17 +111,18 @@ type LiveSnapshot struct {
 }
 
 type ServerInfo struct {
-	ServerName       string `json:"serverName"`
-	SiteTitle        string `json:"siteTitle"`
-	TrackID          string `json:"trackId"`
-	TrackName        string `json:"trackName"`
-	SessionType      int    `json:"sessionType"`
-	SessionName      string `json:"sessionName"`
-	ConnectedDrivers int    `json:"connectedDrivers"`
-	MaxClients       int    `json:"maxClients"`
-	JoinURL          string `json:"joinUrl"`
-	Managed          bool   `json:"managed"`
-	UDPConnected     bool   `json:"udpConnected"`
+	ServerName       string               `json:"serverName"`
+	SiteTitle        string               `json:"siteTitle"`
+	TrackID          string               `json:"trackId"`
+	TrackName        string               `json:"trackName"`
+	SessionType      int                  `json:"sessionType"`
+	SessionName      string               `json:"sessionName"`
+	ConnectedDrivers int                  `json:"connectedDrivers"`
+	MaxClients       int                  `json:"maxClients"`
+	JoinURL          string               `json:"joinUrl"`
+	Managed          bool                 `json:"managed"`
+	UDPConnected     bool                 `json:"udpConnected"`
+	Cruise           *config.CruiseStatus `json:"cruise,omitempty"`
 }
 
 type WSMessage struct {
@@ -180,8 +181,9 @@ type Hub struct {
 	dirtyCars         bool
 	carNameCache      map[string]string
 
-	subMu       sync.RWMutex
-	subscribers map[chan WSMessage]struct{}
+	subMu          sync.RWMutex
+	subscribers    map[chan WSMessage]struct{}
+	cruiseProvider func() *config.CruiseStatus
 }
 
 func NewHub(cfg *config.Config, st *store.Store, notifier *notify.Dispatcher, udp *acudp.Client, logger *slog.Logger) *Hub {
@@ -303,10 +305,27 @@ func (h *Hub) broadcast(msg WSMessage) {
 	}
 }
 
-func (h *Hub) ServerInfo() ServerInfo {
+func (h *Hub) SetCruiseProvider(fn func() *config.CruiseStatus) {
+	h.mu.Lock()
+	h.cruiseProvider = fn
+	h.mu.Unlock()
+}
+
+// ConnectedDrivers returns the current connected driver count tracked by the live hub.
+func (h *Hub) ConnectedDrivers() int {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
+	connected := 0
+	for _, rt := range h.cars {
+		if rt.car.Connected {
+			connected++
+		}
+	}
+	return connected
+}
 
+func (h *Hub) ServerInfo() ServerInfo {
+	h.mu.RLock()
 	connected := 0
 	for _, rt := range h.cars {
 		if rt.car.Connected {
@@ -325,7 +344,8 @@ func (h *Hub) ServerInfo() ServerInfo {
 	if siteTitle == "" {
 		siteTitle = "AC Hub"
 	}
-	return ServerInfo{
+	cruiseFn := h.cruiseProvider
+	info := ServerInfo{
 		ServerName:       serverName,
 		SiteTitle:        siteTitle,
 		TrackID:          h.session.TrackID,
@@ -338,6 +358,12 @@ func (h *Hub) ServerInfo() ServerInfo {
 		Managed:          h.cfg.Server.Managed,
 		UDPConnected:     udpConnected,
 	}
+	h.mu.RUnlock()
+
+	if cruiseFn != nil {
+		info.Cruise = cruiseFn()
+	}
+	return info
 }
 
 func (h *Hub) Snapshot() LiveSnapshot {

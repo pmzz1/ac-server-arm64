@@ -122,6 +122,34 @@ export const MOCK_SERVER_INFO: ServerInfo = {
   joinUrl: "https://example.com/join?ip=127.0.0.1&httpPort=8081",
   managed: false,
   udpConnected: true,
+  cruise: {
+    enabled: true,
+    online: true,
+    name: "首都高 JDM 巡航服",
+    trackLabel: "Shutoko Revival Project · Shibaura PA",
+    joinUrl: "https://example.com/join/srp",
+    connectedDrivers: 0,
+    maxClients: 16,
+    autopilotActive: true,
+    autopilotCars: 24,
+    autopilotAvgKmh: 96.4,
+    downloads: [
+      {
+        label: "首都高 JDM 车包（4 辆 Mod 车）",
+        description: "Skyline R32 / AE86 Initial D / RX-7 FD / NSX RHD（约 364 MB）",
+        code: "SRPJDM",
+        directUrl: "https://files.example.com/share/select/?code=SRPJDM",
+        portalUrl: "https://files.example.com/#/?code=SRPJDM",
+      },
+      {
+        label: "首都高 SRP v0.9.1 地图包",
+        description: "Shutoko Revival Project v0.9.1 完整地图（约 1.28 GB）",
+        code: "SRPMAP",
+        directUrl: "https://files.example.com/share/select/?code=SRPMAP",
+        portalUrl: "https://files.example.com/#/?code=SRPMAP",
+      },
+    ],
+  },
 };
 
 export const MOCK_TRACKS: TrackItem[] = [
