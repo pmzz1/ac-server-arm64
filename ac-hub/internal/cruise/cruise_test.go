@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -215,6 +217,7 @@ func TestService_AuthoritativeDualPollAndAutoYield(t *testing.T) {
 		MaxPlayers:  16,
 		Autopilot: config.CruiseAutopilotConfig{
 			Enabled:          true,
+			Schedule:         ScheduleConstant,
 			CarCount:         12,
 			TargetCPUPercent: 10,
 		},
@@ -368,5 +371,159 @@ func TestService_MalformedCarsFieldPreservesOccupancyAndModJSONCompat(t *testing
 	}
 	if len(st.Cars) != 1 || st.Cars[0].Name != "Toyota AE86 Initial D" || st.Cars[0].Brand != "Toyota" {
 		t.Fatalf("expected mod_ae86 metadata parsed cleanly, got %+v", st.Cars)
+	}
+}
+
+func TestTidalTargetCPU_SevenDayP95SmoothnessAndQuietHours(t *testing.T) {
+	cst := time.FixedZone("CST", 8*3600)
+	weeks := []time.Time{
+		time.Date(2026, 12, 7, 0, 0, 0, 0, cst),
+		time.Date(2026, 12, 29, 0, 0, 0, 0, cst), // crosses New Year's midnight
+	}
+
+	const minutesPerWeek = 7 * 24 * 60
+	for _, start := range weeks {
+		samples := make([]float64, minutesPerWeek)
+		quiet := 0
+		maxDelta := 0.0
+		var sum float64
+
+		for i := 0; i < minutesPerWeek; i++ {
+			ts := start.Add(time.Duration(i) * time.Minute)
+			pct := TidalTargetCPUPercent(ts, 25)
+			if pct < 0 || pct > 60 {
+				t.Fatalf("week %s min %d: out-of-range pct %f", start.Format("2006-01-02"), i, pct)
+			}
+			samples[i] = pct
+			sum += pct
+			if pct < minActiveCPUPct {
+				quiet++
+			}
+			if i > 0 {
+				delta := math.Abs(pct - samples[i-1])
+				if delta > maxDelta {
+					maxDelta = delta
+				}
+			}
+		}
+
+		quietFrac := float64(quiet) / float64(minutesPerWeek)
+		if quietFrac < 0.65 {
+			t.Fatalf("week %s: expected quiet fraction >= 0.65, got %.3f", start.Format("2006-01-02"), quietFrac)
+		}
+		if maxDelta > 4.5 {
+			t.Fatalf("week %s: expected max 1-min delta <= 4.5, got %.3f", start.Format("2006-01-02"), maxDelta)
+		}
+
+		// Verify day-to-day jitter at identical evening transition time.
+		day1 := TidalTargetCPUPercent(start.Add(19*time.Hour+45*time.Minute), 25)
+		day2 := TidalTargetCPUPercent(start.Add(24*time.Hour+19*time.Hour+45*time.Minute), 25)
+		if math.Abs(day1-day2) < 1e-6 {
+			t.Fatalf("week %s: expected day-to-day jitter at 19:45, got identical %.4f", start.Format("2006-01-02"), day1)
+		}
+
+		sorted := make([]float64, len(samples))
+		copy(sorted, samples)
+		sort.Float64s(sorted)
+		p95 := sorted[int(0.95*float64(len(sorted)))]
+		if p95 < 22.0 || p95 > 36.0 {
+			t.Fatalf("week %s: expected 7-day P95 in [22.0, 36.0], got %.2f (avg=%.2f quiet=%.1f%%)", start.Format("2006-01-02"), p95, sum/float64(minutesPerWeek), quietFrac*100)
+		}
+		t.Logf("week %s: P95=%.2f%% avg=%.2f%% quiet=%.1f%% max1mDelta=%.2f%%", start.Format("2006-01-02"), p95, sum/float64(minutesPerWeek), quietFrac*100, maxDelta)
+	}
+}
+
+func TestService_TidalScheduleQuietAndPrimeTimeYield(t *testing.T) {
+	var srpClients atomic.Int32
+	srpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"clients":    int(srpClients.Load()),
+			"maxclients": 16,
+		})
+	}))
+	defer srpSrv.Close()
+
+	mainSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"clients":    0,
+			"maxclients": 18,
+		})
+	}))
+	defer mainSrv.Close()
+
+	cfg := config.Default()
+	cfg.Cruise = config.CruiseConfig{
+		Enabled:     true,
+		InfoURL:     srpSrv.URL,
+		MainInfoURL: mainSrv.URL,
+		MaxPlayers:  16,
+		Autopilot: config.CruiseAutopilotConfig{
+			Enabled:          true,
+			Schedule:         ScheduleTidal,
+			CarCount:         8,
+			TargetCPUPercent: 25,
+		},
+	}
+
+	svc := NewService(cfg, func() int { return 0 }, nil)
+	svc.pollInterval = 40 * time.Millisecond
+
+	cst := time.FixedZone("CST", 8*3600)
+	quietTime := time.Date(2026, 12, 8, 4, 0, 0, 0, cst)
+	primeTime := time.Date(2026, 12, 8, 21, 20, 0, 0, cst)
+
+	var clockUnix atomic.Int64
+	clockUnix.Store(quietTime.Unix())
+	svc.autopilot.SetClock(func() time.Time {
+		return time.Unix(clockUnix.Load(), 0).In(cst)
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		svc.Start(ctx)
+		close(done)
+	}()
+
+	// 1. Quiet hours (04:00 CST): cruise online, autopilot stays asleep.
+	time.Sleep(220 * time.Millisecond)
+	if st := svc.Status(); st == nil || !st.Online {
+		t.Fatalf("expected cruise online during quiet hours, got %+v", st)
+	}
+	if svc.AutopilotActive() {
+		t.Fatal("expected autopilot asleep during 04:00 CST quiet hours")
+	}
+
+	// 2. Evening prime time (21:20 CST): autopilot activates smoothly.
+	clockUnix.Store(primeTime.Unix())
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if svc.AutopilotActive() {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !svc.AutopilotActive() {
+		t.Fatal("expected autopilot active during 21:20 CST prime time")
+	}
+
+	// 3. Human driver joins during prime time: autopilot yields immediately.
+	srpClients.Store(1)
+	deadline = time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if !svc.AutopilotActive() {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if svc.AutopilotActive() {
+		t.Fatal("expected autopilot to yield when human joins during prime time")
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cruise service did not shut down in time")
 	}
 }

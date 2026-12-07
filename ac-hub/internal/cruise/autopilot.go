@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -20,7 +21,135 @@ const (
 	defaultCarCount       = 24
 	defaultTargetCPU      = 25
 	autopilotWindow       = 50 * time.Millisecond
+
+	ScheduleTidal    = "tidal"
+	ScheduleConstant = "constant"
+	minActiveCPUPct  = 1.0
 )
+
+// NormalizeSchedule canonicalizes a cruise autopilot schedule setting.
+// Empty or "tidal" maps to ScheduleTidal; "constant" maps to ScheduleConstant.
+// Unknown values return (ScheduleTidal, false).
+func NormalizeSchedule(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", ScheduleTidal:
+		return ScheduleTidal, true
+	case ScheduleConstant:
+		return ScheduleConstant, true
+	default:
+		return ScheduleTidal, false
+	}
+}
+
+func splitmix64Float(state *uint64) float64 {
+	*state += 0x9e3779b97f4a7c15
+	z := *state
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+	z = z ^ (z >> 31)
+	return float64(z>>11) / float64(1<<53)
+}
+
+func raisedCosinePlateau(t, center, plateauHalf, ramp float64) float64 {
+	diff := math.Abs(t - center)
+	if diff <= plateauHalf {
+		return 1.0
+	}
+	if ramp <= 0 || diff >= plateauHalf+ramp {
+		return 0.0
+	}
+	u := (diff - plateauHalf) / ramp
+	return 0.5 * (1.0 + math.Cos(math.Pi*u))
+}
+
+// TidalTargetCPUPercent computes an organic, C1-continuous target host CPU percentage for the given
+// local wall-clock instant. It evaluates a 3-day local calendar window (-1, 0, +1) so evening waves
+// extending past midnight never produce a step discontinuity at 00:00.
+func TidalTargetCPUPercent(now time.Time, baseTarget int) float64 {
+	if baseTarget <= 0 {
+		baseTarget = defaultTargetCPU
+	}
+	if baseTarget < 5 {
+		baseTarget = 5
+	}
+	if baseTarget > 60 {
+		baseTarget = 60
+	}
+
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	env := 0.0
+
+	for dayOffset := -1; dayOffset <= 1; dayOffset++ {
+		dayStart := todayStart.AddDate(0, 0, dayOffset)
+		tHours := now.Sub(dayStart).Hours()
+		y, m, d := dayStart.Date()
+		state := (uint64(y)*10000 + uint64(m)*100 + uint64(d)) ^ 0x6a09e667f3bcc908
+		u1 := splitmix64Float(&state)
+		u2 := splitmix64Float(&state)
+		u3 := splitmix64Float(&state)
+		u4 := splitmix64Float(&state)
+		u5 := splitmix64Float(&state)
+		u6 := splitmix64Float(&state)
+
+		wd := dayStart.Weekday()
+		dayEnv := 0.0
+
+		// 1. Midday cruise session (daily)
+		c1 := 12.8 + (u1-0.5)*0.9
+		p1 := 0.25 + u2*0.20
+		r1 := 0.55 + u3*0.20
+		a1 := 0.88 + u4*0.18
+		if v := a1 * raisedCosinePlateau(tHours, c1, p1, r1); v > dayEnv {
+			dayEnv = v
+		}
+
+		// 2. Afternoon session (Saturday & Sunday only)
+		if wd == time.Saturday || wd == time.Sunday {
+			c2 := 16.0 + (u5-0.5)*0.8
+			p2 := 0.30 + (1.0-u2)*0.20
+			r2 := 0.55 + u6*0.20
+			a2 := 0.86 + u1*0.18
+			if v := a2 * raisedCosinePlateau(tHours, c2, p2, r2); v > dayEnv {
+				dayEnv = v
+			}
+		}
+
+		// 3. Evening prime-time session (daily, slightly stronger on Fri/Sat/Sun)
+		c3 := 21.3 + (u3-0.5)*0.9
+		p3 := 0.95 + u5*0.30
+		r3 := 0.75 + u6*0.25
+		a3 := 1.06 + u2*0.14
+		if wd == time.Friday || wd == time.Saturday || wd == time.Sunday {
+			a3 += 0.06
+		}
+		if v := a3 * raisedCosinePlateau(tHours, c3, p3, r3); v > dayEnv {
+			dayEnv = v
+		}
+
+		if dayEnv > env {
+			env = dayEnv
+		}
+	}
+
+	if env <= 0 {
+		return 0
+	}
+
+	m := float64(now.UnixNano()) / float64(time.Minute)
+	ripple := 1.0 +
+		0.11*math.Sin(2.0*math.Pi*m/43.7+1.1) +
+		0.07*math.Sin(2.0*math.Pi*m/17.3+2.4) +
+		0.05*math.Cos(2.0*math.Pi*m/6.7+0.5)
+
+	pct := env * float64(baseTarget) * ripple
+	if pct < 0 {
+		return 0
+	}
+	if pct > 60 {
+		return 60
+	}
+	return pct
+}
 
 // SplinePoint is a single 3D point sampled from a Kunos Assetto Corsa fast_lane.ai file.
 type SplinePoint struct {
@@ -189,6 +318,8 @@ type Autopilot struct {
 	closedLoop   bool
 	cars         []simCar
 	targetCPUPct int
+	schedule     string
+	nowFn        func() time.Time
 	sink         float64 // prevents dead-code elimination of physics outputs
 }
 
@@ -236,6 +367,8 @@ func NewAutopilot(spline []SplinePoint, totalLen float64, carCount int, targetCP
 		closedLoop:   closedLoop,
 		cars:         make([]simCar, carCount),
 		targetCPUPct: targetCPUPercent,
+		schedule:     ScheduleTidal,
+		nowFn:        time.Now,
 	}
 
 	for i := 0; i < carCount; i++ {
@@ -266,6 +399,24 @@ func NewAutopilot(spline []SplinePoint, totalLen float64, carCount int, targetCP
 
 func (a *Autopilot) CarCount() int {
 	return len(a.cars)
+}
+
+func (a *Autopilot) SetSchedule(schedule string) {
+	norm, _ := NormalizeSchedule(schedule)
+	a.schedule = norm
+}
+
+func (a *Autopilot) SetClock(fn func() time.Time) {
+	if fn != nil {
+		a.nowFn = fn
+	}
+}
+
+func (a *Autopilot) EffectiveTargetCPU(now time.Time) float64 {
+	if a.schedule == ScheduleConstant {
+		return float64(a.targetCPUPct)
+	}
+	return TidalTargetCPUPercent(now, a.targetCPUPct)
 }
 
 func (a *Autopilot) sampleAtDistance(distM float64) (x, y, z, curvature float64) {
@@ -425,21 +576,13 @@ func (a *Autopilot) Step(dt float64) float64 {
 }
 
 // Run executes the duty-cycled virtual JDM cruise simulation until ctx is cancelled.
-// It consumes 0% CPU whenever shouldRun() returns false (e.g. any real player is online).
+// It consumes 0% CPU whenever shouldRun() returns false (e.g. any real player is online)
+// or during tidal quiet hours when the target CPU falls below minActiveCPUPct.
 func (a *Autopilot) Run(ctx context.Context, shouldRun func() bool, onUpdate func(active bool, avgKmh float64)) {
 	procs := runtime.GOMAXPROCS(0)
 	if procs < 1 {
 		procs = 1
 	}
-	// Single goroutine duty cycle: on 2 logical CPUs, targetCPUPct=25 => duty=0.50 of 1 core = 25% total CPU.
-	duty := (float64(a.targetCPUPct) / 100.0) * float64(procs)
-	if duty < 0.05 {
-		duty = 0.05
-	}
-	if duty > 0.85 {
-		duty = 0.85
-	}
-	workDur := time.Duration(float64(autopilotWindow) * duty)
 
 	lastReport := time.Time{}
 	wasActive := false
@@ -470,6 +613,36 @@ func (a *Autopilot) Run(ctx context.Context, shouldRun func() bool, onUpdate fun
 			}
 			continue
 		}
+
+		now := time.Now()
+		if a.nowFn != nil {
+			now = a.nowFn()
+		}
+		pct := a.EffectiveTargetCPU(now)
+		if pct < minActiveCPUPct {
+			if wasActive {
+				wasActive = false
+				if onUpdate != nil {
+					onUpdate(false, 0)
+				}
+			}
+			idleTimer.Reset(250 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return
+			case <-idleTimer.C:
+			}
+			continue
+		}
+
+		duty := (pct / 100.0) * float64(procs)
+		if duty < 0.02 {
+			duty = 0.02
+		}
+		if duty > 0.85 {
+			duty = 0.85
+		}
+		workDur := time.Duration(float64(autopilotWindow) * duty)
 
 		winStart := time.Now()
 		var avgKmh float64

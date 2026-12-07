@@ -112,6 +112,10 @@ func NewService(cfg *config.Config, mainDriversFn func() int, logger *slog.Logge
 	}
 
 	if cruiseCfg.Enabled && cruiseCfg.Autopilot.Enabled {
+		sched, ok := NormalizeSchedule(cruiseCfg.Autopilot.Schedule)
+		if !ok {
+			logger.Warn("unknown cruise autopilot schedule; defaulting to tidal", "schedule", cruiseCfg.Autopilot.Schedule)
+		}
 		var spline []SplinePoint
 		var totalLen float64
 		if strings.TrimSpace(cruiseCfg.Autopilot.SplinePath) != "" {
@@ -121,10 +125,12 @@ func NewService(cfg *config.Config, mainDriversFn func() int, logger *slog.Logge
 			} else {
 				spline = pts
 				totalLen = length
-				logger.Info("cruise autopilot loaded spline", "path", cruiseCfg.Autopilot.SplinePath, "points", len(pts), "lengthM", int(length))
+				logger.Info("cruise autopilot loaded spline", "path", cruiseCfg.Autopilot.SplinePath, "points", len(pts), "lengthM", int(length), "schedule", sched)
 			}
 		}
 		s.autopilot = NewAutopilot(spline, totalLen, cruiseCfg.Autopilot.CarCount, cruiseCfg.Autopilot.TargetCPUPercent)
+		s.autopilot.SetSchedule(sched)
+		logger.Info("cruise autopilot configured", "schedule", sched, "targetCPU", cruiseCfg.Autopilot.TargetCPUPercent)
 	}
 	return s
 }

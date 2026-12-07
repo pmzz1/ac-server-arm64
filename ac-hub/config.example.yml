@@ -52,6 +52,8 @@ cruise:
       portal_url: https://files.example.com/#/?code=SRPMAP
   autopilot:
     enabled: false
+    # tidal: 潮汐波动模式（午间/晚高峰自然起伏，其余时段静默 0%）；constant: 恒定目标占用
+    schedule: tidal
     spline_path: /opt/ac-server/content/tracks/shuto_revival_project_beta/shibaura_pa_traffic/ai/fast_lane.ai
     car_count: 24
     target_cpu_percent: 25

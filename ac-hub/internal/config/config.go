@@ -34,6 +34,7 @@ type CruiseDownload struct {
 
 type CruiseAutopilotConfig struct {
 	Enabled          bool   `yaml:"enabled"`
+	Schedule         string `yaml:"schedule"`
 	SplinePath       string `yaml:"spline_path"`
 	CarCount         int    `yaml:"car_count"`
 	TargetCPUPercent int    `yaml:"target_cpu_percent"`
@@ -107,6 +108,7 @@ func Default() *Config {
 			Enabled: false,
 			Autopilot: CruiseAutopilotConfig{
 				Enabled:          false,
+				Schedule:         "tidal",
 				CarCount:         24,
 				TargetCPUPercent: 25,
 			},
