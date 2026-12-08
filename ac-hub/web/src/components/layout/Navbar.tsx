@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Award, ExternalLink, Menu, Moon, ShieldCheck, Sun, Users, X } from "lucide-react";
 import { api, IS_MOCK } from "@/api/client";
+import type { CruiseStatus, ServerInfo } from "@/api/types";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/lib/theme";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +14,36 @@ const NAV_ITEMS = [
   { to: "/drivers", label: "车手", icon: Users, end: false },
   { to: "/admin", label: "管理", icon: ShieldCheck, end: false },
 ];
+
+function safeAccentHex(raw?: string, fallback = "#007a4d"): string {
+  const trimmed = (raw ?? "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function cruiseRoutePath(item: CruiseStatus): string {
+  const id = (item.id ?? "shutoko").trim().toLowerCase();
+  if (id === "" || id === "shutoko") return "/shutoko";
+  if (id === "akina") return "/akina";
+  return `/cruise/${encodeURIComponent(id)}`;
+}
+
+function resolveEnabledCruises(info?: ServerInfo): CruiseStatus[] {
+  if (info?.cruises && info.cruises.length > 0) {
+    return info.cruises.filter((c) => c.enabled);
+  }
+  if (info?.cruise?.enabled) {
+    return [
+      {
+        id: "shutoko",
+        navBadge: "C1",
+        navLabel: "SHUTOKO",
+        accent: "#007a4d",
+        ...info.cruise,
+      },
+    ];
+  }
+  return [];
+}
 
 export function Navbar({ wsConnected }: { wsConnected: boolean }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -25,7 +56,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
   });
 
   const joinUrl = serverInfo?.joinUrl?.trim() || "";
-  const cruise = serverInfo?.cruise?.enabled ? serverInfo.cruise : null;
+  const cruises = resolveEnabledCruises(serverInfo);
   const udpOk = serverInfo?.udpConnected ?? false;
   const themeLabel = theme === "dark" ? "切换白天模式" : "切换夜间模式";
 
@@ -35,7 +66,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
       style={{ backgroundColor: "var(--nav-bg)" }}
     >
       <div className="mx-auto flex h-14 max-w-[1980px] items-center justify-between px-3 sm:px-6">
-        <div className="flex items-center gap-4 lg:gap-6">
+        <div className="flex items-center gap-2.5 xl:gap-5 min-w-0">
           <NavLink to="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#e10600] text-xs font-extrabold tracking-tighter text-white shadow-sm shadow-[#e10600]/30">
               AC
@@ -58,13 +89,13 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                         : "bg-[var(--text-muted)]"
                   )}
                 />
-                <span className="hidden sm:inline">{wsConnected ? "LIVE" : udpOk ? "UDP" : "OFFLINE"}</span>
+                <span className="hidden xl:inline">{wsConnected ? "LIVE" : udpOk ? "UDP" : "OFFLINE"}</span>
               </span>
-              {IS_MOCK && <Badge variant="purple" className="hidden sm:inline-flex">MOCK</Badge>}
+              {IS_MOCK && <Badge variant="purple" className="hidden xl:inline-flex">MOCK</Badge>}
             </div>
           </NavLink>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
@@ -74,7 +105,7 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                   end={item.end}
                   className={({ isActive }) =>
                     cn(
-                      "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors",
+                      "inline-flex items-center gap-1.5 rounded-md px-2 xl:px-3 py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors",
                       isActive
                         ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
                         : "text-[color:var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[color:var(--text-primary)] border border-transparent"
@@ -86,34 +117,42 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
                 </NavLink>
               );
             })}
-            {cruise && (
-              <NavLink
-                to="/shutoko"
-                className={({ isActive }) =>
-                  cn(
-                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
-                    isActive
-                      ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
-                      : "text-[color:var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[color:var(--text-primary)] border border-transparent"
-                  )
-                }
-              >
-                <span
-                  className={cn(
-                    "inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-extrabold leading-none tracking-tight text-white tabular-telemetry shrink-0",
-                    cruise.online
-                      ? "border-emerald-300/40 bg-[#007a4d] shadow-xs"
-                      : "border-[var(--border-subtle)] bg-[var(--text-muted)]"
-                  )}
+            {cruises.map((item) => {
+              const to = cruiseRoutePath(item);
+              const badge = (item.navBadge ?? "").trim() || "C1";
+              const label = (item.navLabel ?? "").trim() || "SHUTOKO";
+              const accent = safeAccentHex(item.accent, "#007a4d");
+              return (
+                <NavLink
+                  key={item.id || to}
+                  to={to}
+                  className={({ isActive }) =>
+                    cn(
+                      "inline-flex items-center gap-1.5 rounded-md px-2 xl:px-3 py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors",
+                      isActive
+                        ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
+                        : "text-[color:var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[color:var(--text-primary)] border border-transparent"
+                    )
+                  }
                 >
-                  C1
-                </span>
-                <span className="font-bold tracking-wide">SHUTOKO</span>
-                <span className="tabular-telemetry text-sm font-semibold text-[color:var(--text-secondary)]">
-                  {cruise.online ? `${cruise.connectedDrivers}/${cruise.maxClients || 16}` : "—"}
-                </span>
-              </NavLink>
-            )}
+                  <span
+                    className={cn(
+                      "inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-extrabold leading-none tracking-tight text-white tabular-telemetry shrink-0",
+                      item.online
+                        ? "border-white/25 shadow-xs"
+                        : "border-[var(--border-subtle)] bg-[var(--text-muted)]"
+                    )}
+                    style={item.online ? { backgroundColor: accent } : undefined}
+                  >
+                    {badge}
+                  </span>
+                  <span className="font-bold tracking-wide">{label}</span>
+                  <span className="tabular-telemetry text-sm font-semibold text-[color:var(--text-secondary)]">
+                    {item.online ? `${item.connectedDrivers}/${item.maxClients || 16}` : "—"}
+                  </span>
+                </NavLink>
+              );
+            })}
           </nav>
         </div>
 
@@ -162,16 +201,16 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
             type="button"
             aria-label="打开导航菜单"
             onClick={() => setDrawerOpen((v) => !v)}
-            className="inline-flex md:hidden h-9 w-9 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
+      {/* Mobile / Compact Drawer Menu */}
       {drawerOpen && (
-        <div className="md:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-3 space-y-1">
+        <div className="lg:hidden border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -194,37 +233,45 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
               </NavLink>
             );
           })}
-          {cruise && (
-            <NavLink
-              to="/shutoko"
-              onClick={() => setDrawerOpen(false)}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
-                    : "text-[color:var(--text-secondary)] hover:bg-[var(--bg-surface)]"
-                )
-              }
-            >
-              <span className="inline-flex items-center gap-2">
-                <span
-                  className={cn(
-                    "inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-extrabold leading-none tracking-tight text-white tabular-telemetry shrink-0",
-                    cruise.online
-                      ? "border-emerald-300/40 bg-[#007a4d]"
-                      : "border-[var(--border-subtle)] bg-[var(--text-muted)]"
-                  )}
-                >
-                  C1
+          {cruises.map((item) => {
+            const to = cruiseRoutePath(item);
+            const badge = (item.navBadge ?? "").trim() || "C1";
+            const label = (item.navLabel ?? "").trim() || "SHUTOKO";
+            const accent = safeAccentHex(item.accent, "#007a4d");
+            return (
+              <NavLink
+                key={item.id || to}
+                to={to}
+                onClick={() => setDrawerOpen(false)}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? "bg-[var(--bg-elevated)] text-[color:var(--text-primary)] border border-[var(--border-strong)]"
+                      : "text-[color:var(--text-secondary)] hover:bg-[var(--bg-surface)]"
+                  )
+                }
+              >
+                <span className="inline-flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-xs font-extrabold leading-none tracking-tight text-white tabular-telemetry shrink-0",
+                      item.online
+                        ? "border-white/25"
+                        : "border-[var(--border-subtle)] bg-[var(--text-muted)]"
+                    )}
+                    style={item.online ? { backgroundColor: accent } : undefined}
+                  >
+                    {badge}
+                  </span>
+                  <span className="font-bold tracking-wide">{label}</span>
                 </span>
-                <span className="font-bold tracking-wide">SHUTOKO</span>
-              </span>
-              <span className="tabular-telemetry text-sm font-semibold text-[color:var(--text-secondary)]">
-                {cruise.online ? `${cruise.connectedDrivers}/${cruise.maxClients || 16}` : "—"}
-              </span>
-            </NavLink>
-          )}
+                <span className="tabular-telemetry text-sm font-semibold text-[color:var(--text-secondary)]">
+                  {item.online ? `${item.connectedDrivers}/${item.maxClients || 16}` : "—"}
+                </span>
+              </NavLink>
+            );
+          })}
           <button
             type="button"
             onClick={() => {

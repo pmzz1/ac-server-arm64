@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Car, Check, Copy, Download, ExternalLink, MapPin, Users } from "lucide-react";
 import {
@@ -9,11 +9,39 @@ import {
   getTrackOutlineUrl,
   getTrackPreviewUrl,
 } from "@/api/client";
-import type { CruiseCar } from "@/api/types";
+import type { CruiseCar, CruiseStatus, ServerInfo } from "@/api/types";
 import { cn } from "@/lib/cn";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardContent, CountPill } from "@/components/ui/Card";
+
+function safeAccentHex(raw?: string, fallback = "#007a4d"): string {
+  const trimmed = (raw ?? "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : fallback;
+}
+
+function findCruiseEntry(info: ServerInfo | undefined, targetId: string): CruiseStatus | null {
+  const norm = targetId.trim().toLowerCase() || "shutoko";
+  if (info?.cruises && info.cruises.length > 0) {
+    const matched = info.cruises.find(
+      (c) => c.enabled && (c.id ?? "shutoko").trim().toLowerCase() === norm
+    );
+    if (matched) return matched;
+  }
+  if (norm === "shutoko" && info?.cruise?.enabled) {
+    return {
+      id: "shutoko",
+      navBadge: "C1",
+      navLabel: "SHUTOKO",
+      accent: "#007a4d",
+      badges: ["C1", "B"],
+      tags: ["24/7", "AI Traffic"],
+      lengthLabel: "190 km",
+      ...info.cruise,
+    };
+  }
+  return null;
+}
 
 function safeJoinHref(url?: string): string {
   const trimmed = (url ?? "").trim();
@@ -78,8 +106,10 @@ function CarGalleryCard({ car }: { car: CruiseCar }) {
   );
 }
 
-export function ShutokoPage() {
-  useDocumentTitle("SHUTOKO");
+export function ShutokoPage({ cruiseId }: { cruiseId?: string }) {
+  const params = useParams<{ cruiseId?: string }>();
+  const targetId = (cruiseId ?? params.cruiseId ?? "shutoko").trim().toLowerCase() || "shutoko";
+
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [trackPreviewErr, setTrackPreviewErr] = useState(false);
   const [trackOutlineErr, setTrackOutlineErr] = useState(false);
@@ -89,6 +119,22 @@ export function ShutokoPage() {
     queryFn: api.getServerInfo,
     refetchInterval: 15000,
   });
+
+  const cruise = findCruiseEntry(serverInfo, targetId);
+  const pageTitle = (cruise?.navLabel ?? "").trim() || (targetId === "akina" ? "AKINA" : "SHUTOKO");
+  useDocumentTitle(pageTitle);
+
+  const trackId =
+    cruise?.trackId?.trim() ||
+    (targetId === "akina"
+      ? "mount_akina_2017|layout_downhill"
+      : "shuto_revival_project_beta|shibaura_pa");
+
+  useEffect(() => {
+    setTrackPreviewErr(false);
+    setTrackOutlineErr(false);
+    setCopiedCode(null);
+  }, [trackId, targetId]);
 
   if (isLoading) {
     return (
@@ -113,13 +159,25 @@ export function ShutokoPage() {
     );
   }
 
-  const cruise = serverInfo?.cruise;
   if (!cruise?.enabled) {
     return <Navigate to="/" replace />;
   }
 
+  const accent = safeAccentHex(cruise.accent, targetId === "akina" ? "#c2410c" : "#007a4d");
+  const badges =
+    cruise.badges && cruise.badges.length > 0
+      ? cruise.badges
+      : [(cruise.navBadge ?? "").trim() || (targetId === "akina" ? "33" : "C1")];
+  const tags =
+    cruise.tags && cruise.tags.length > 0
+      ? cruise.tags
+      : targetId === "akina"
+        ? ["24/7", "Day / Night 1h"]
+        : ["24/7", "AI Traffic"];
+  const lengthLabel =
+    (cruise.lengthLabel ?? "").trim() || (targetId === "akina" ? "5.0 km" : "190 km");
+
   const joinHref = safeJoinHref(cruise.joinUrl);
-  const trackId = cruise.trackId?.trim() || "shuto_revival_project_beta|shibaura_pa_traffic";
   const downloads = cruise.downloads ?? [];
   const cars = cruise.cars ?? [];
 
@@ -139,8 +197,9 @@ export function ShutokoPage() {
     <div className="space-y-6">
       {/* Hero Banner */}
       <Card
-        className="border-[var(--border-subtle)] border-t-2 border-t-[#007a4d] overflow-hidden"
+        className="border-[var(--border-subtle)] border-t-2 overflow-hidden"
         style={{
+          borderTopColor: accent,
           backgroundImage:
             "linear-gradient(to right, var(--banner-from), var(--banner-via), var(--banner-from))",
         }}
@@ -150,12 +209,18 @@ export function ShutokoPage() {
             <div className="lg:col-span-7 flex flex-col justify-between gap-5 min-w-0">
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center justify-center rounded border border-emerald-300/40 bg-[#007a4d] px-2 py-0.5 text-sm font-extrabold leading-tight tracking-tight text-white tabular-telemetry shrink-0">
-                    C1
-                  </span>
-                  <span className="inline-flex items-center justify-center rounded border border-sky-300/40 bg-[#0369a1] px-2 py-0.5 text-sm font-extrabold leading-tight tracking-tight text-white tabular-telemetry shrink-0">
-                    B
-                  </span>
+                  {badges.map((b, idx) => {
+                    const bg = b === "B" ? "#0369a1" : idx === 0 ? accent : "#334155";
+                    return (
+                      <span
+                        key={`${b}-${idx}`}
+                        className="inline-flex items-center justify-center rounded border border-white/25 px-2 py-0.5 text-sm font-extrabold leading-tight tracking-tight text-white tabular-telemetry shrink-0"
+                        style={{ backgroundColor: bg }}
+                      >
+                        {b}
+                      </span>
+                    );
+                  })}
                   <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-0.5 text-sm font-semibold text-[color:var(--text-primary)]">
                     <span
                       className={cn(
@@ -167,16 +232,15 @@ export function ShutokoPage() {
                     />
                     <span>{cruise.online ? "ONLINE" : "OFFLINE"}</span>
                   </span>
-                  <Badge variant="outline" className="text-sm px-2.5 py-0.5">
-                    24/7
-                  </Badge>
-                  <Badge variant="outline" className="text-sm px-2.5 py-0.5">
-                    AI Traffic
-                  </Badge>
+                  {tags.map((tag) => (
+                    <Badge key={tag} variant="outline" className="text-sm px-2.5 py-0.5">
+                      {tag}
+                    </Badge>
+                  ))}
                 </div>
 
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[color:var(--text-primary)]">
-                  {cruise.name || "Shutoko Revival Project · Shibaura PA"}
+                  {cruise.name || pageTitle}
                 </h1>
               </div>
 
@@ -199,7 +263,7 @@ export function ShutokoPage() {
                     <span>LENGTH</span>
                   </div>
                   <div className="mt-1.5 tabular-telemetry text-base sm:text-lg font-bold text-[color:var(--text-primary)]">
-                    190 km
+                    {lengthLabel}
                   </div>
                 </div>
               </div>
@@ -210,7 +274,8 @@ export function ShutokoPage() {
                     href={joinHref}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex h-10 items-center gap-2 rounded-md bg-[#007a4d] px-5 text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-white shadow-sm shadow-[#007a4d]/30 transition-colors hover:bg-[#00915c]"
+                    style={{ backgroundColor: accent }}
+                    className="inline-flex h-10 items-center gap-2 rounded-md px-5 text-sm sm:text-base font-semibold whitespace-nowrap shrink-0 text-white shadow-sm transition-opacity hover:opacity-90"
                   >
                     <span>进入服务器</span>
                     <ExternalLink className="h-4 w-4 shrink-0" />
@@ -232,7 +297,7 @@ export function ShutokoPage() {
                 {!trackPreviewErr && (
                   <img
                     src={getTrackPreviewUrl(trackId)}
-                    alt="Shutoko Revival Project"
+                    alt={cruise.name || pageTitle}
                     onError={() => setTrackPreviewErr(true)}
                     className="h-full w-full object-cover opacity-85"
                   />
@@ -255,7 +320,12 @@ export function ShutokoPage() {
       {downloads.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-lg font-bold text-[color:var(--text-primary)]">Mod Downloads</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-4",
+              downloads.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"
+            )}
+          >
             {downloads.map((item) => {
               const directHref = safeDownloadHref(item.directUrl);
               const portalHref = safeDownloadHref(item.portalUrl);

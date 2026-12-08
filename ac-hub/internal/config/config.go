@@ -2,6 +2,8 @@ package config
 
 import (
 	"os"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -46,6 +48,25 @@ type CruiseCar struct {
 	Brand string `json:"brand"`
 }
 
+type CruiseEntryConfig struct {
+	ID          string           `yaml:"id"`
+	Enabled     bool             `yaml:"enabled"`
+	NavBadge    string           `yaml:"nav_badge"`
+	NavLabel    string           `yaml:"nav_label"`
+	Accent      string           `yaml:"accent"`
+	Badges      []string         `yaml:"badges"`
+	Tags        []string         `yaml:"tags"`
+	LengthLabel string           `yaml:"length_label"`
+	Name        string           `yaml:"name"`
+	TrackLabel  string           `yaml:"track_label"`
+	TrackID     string           `yaml:"track_id"`
+	JoinURL     string           `yaml:"join_url"`
+	InfoURL     string           `yaml:"info_url"`
+	MaxPlayers  int              `yaml:"max_players"`
+	Cars        []string         `yaml:"cars"`
+	Downloads   []CruiseDownload `yaml:"downloads"`
+}
+
 type CruiseConfig struct {
 	Enabled     bool                  `yaml:"enabled"`
 	Name        string                `yaml:"name"`
@@ -61,8 +82,15 @@ type CruiseConfig struct {
 }
 
 type CruiseStatus struct {
+	ID               string           `json:"id,omitempty"`
 	Enabled          bool             `json:"enabled"`
 	Online           bool             `json:"online"`
+	NavBadge         string           `json:"navBadge,omitempty"`
+	NavLabel         string           `json:"navLabel,omitempty"`
+	Accent           string           `json:"accent,omitempty"`
+	Badges           []string         `json:"badges,omitempty"`
+	Tags             []string         `json:"tags,omitempty"`
+	LengthLabel      string           `json:"lengthLabel,omitempty"`
 	Name             string           `json:"name"`
 	TrackLabel       string           `json:"trackLabel,omitempty"`
 	TrackID          string           `json:"trackId,omitempty"`
@@ -74,14 +102,64 @@ type CruiseStatus struct {
 }
 
 type Config struct {
-	Listen             string       `yaml:"listen"`
-	DB                 string       `yaml:"db"`
-	ACServerDir        string       `yaml:"ac_server_dir"`
-	Plugin             PluginConfig `yaml:"plugin"`
-	Server             ServerConfig `yaml:"server"`
-	Public             PublicConfig `yaml:"public"`
-	Cruise             CruiseConfig `yaml:"cruise"`
-	RealtimeIntervalMs int          `yaml:"realtime_interval_ms"`
+	Listen             string              `yaml:"listen"`
+	DB                 string              `yaml:"db"`
+	ACServerDir        string              `yaml:"ac_server_dir"`
+	Plugin             PluginConfig        `yaml:"plugin"`
+	Server             ServerConfig        `yaml:"server"`
+	Public             PublicConfig        `yaml:"public"`
+	Cruise             CruiseConfig        `yaml:"cruise"`
+	Cruises            []CruiseEntryConfig `yaml:"cruises"`
+	RealtimeIntervalMs int                 `yaml:"realtime_interval_ms"`
+}
+
+// EffectiveCruises returns all enabled parallel cruise/freeroam entries,
+// falling back cleanly to the legacy single-instance Cruise config when Cruises is unset.
+func (c *Config) EffectiveCruises() []CruiseEntryConfig {
+	if c == nil {
+		return nil
+	}
+	if len(c.Cruises) > 0 {
+		out := make([]CruiseEntryConfig, 0, len(c.Cruises))
+		for i, item := range c.Cruises {
+			if !item.Enabled {
+				continue
+			}
+			item.ID = strings.TrimSpace(item.ID)
+			if item.ID == "" {
+				if i == 0 {
+					item.ID = "shutoko"
+				} else {
+					item.ID = "cruise-" + strconv.Itoa(i+1)
+				}
+			}
+			out = append(out, item)
+		}
+		return out
+	}
+	if !c.Cruise.Enabled {
+		return nil
+	}
+	return []CruiseEntryConfig{
+		{
+			ID:          "shutoko",
+			Enabled:     true,
+			NavBadge:    "C1",
+			NavLabel:    "SHUTOKO",
+			Accent:      "#007a4d",
+			Badges:      []string{"C1", "B"},
+			Tags:        []string{"24/7", "AI Traffic"},
+			LengthLabel: "190 km",
+			Name:        c.Cruise.Name,
+			TrackLabel:  c.Cruise.TrackLabel,
+			TrackID:     c.Cruise.TrackID,
+			JoinURL:     c.Cruise.JoinURL,
+			InfoURL:     c.Cruise.InfoURL,
+			MaxPlayers:  c.Cruise.MaxPlayers,
+			Cars:        c.Cruise.Cars,
+			Downloads:   c.Cruise.Downloads,
+		},
+	}
 }
 
 func Default() *Config {

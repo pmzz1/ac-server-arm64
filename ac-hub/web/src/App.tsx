@@ -101,7 +101,9 @@ function AppShell() {
           <Route path="/drivers" element={<DriversPage />} />
           <Route path="/drivers/:guid" element={<DriverDetailPage />} />
           <Route path="/sessions/:id" element={<SessionDetailPage />} />
-          <Route path="/shutoko" element={<ShutokoPage />} />
+          <Route path="/shutoko" element={<ShutokoPage cruiseId="shutoko" />} />
+          <Route path="/akina" element={<ShutokoPage cruiseId="akina" />} />
+          <Route path="/cruise/:cruiseId" element={<ShutokoPage />} />
           <Route path="/admin/*" element={<AdminLayout />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

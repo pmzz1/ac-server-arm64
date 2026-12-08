@@ -37,9 +37,18 @@ type uiCarMeta struct {
 	Brand string `json:"brand"`
 }
 
-// Service monitors a parallel 24/7 cruise AssettoServer (e.g. Shutoko AI Traffic) via its /INFO endpoint
-// and silently runs the idle JDM physics autopilot only when authoritative /INFO polls from BOTH the cruise
-// server and the main race server are fresh and report 0 connected drivers.
+type entryRuntime struct {
+	cfg              config.CruiseEntryConfig
+	online           bool
+	connectedDrivers int
+	maxClients       int
+	resolvedCars     []config.CruiseCar
+	lastOK           time.Time
+}
+
+// Service monitors one or more parallel 24/7 cruise/touge AssettoServer instances (e.g. Shutoko, Akina)
+// via their /INFO endpoints and silently runs the idle JDM physics autopilot only when authoritative
+// /INFO polls from BOTH every enabled parallel server AND the main race server are fresh and report 0 connected drivers.
 type Service struct {
 	cfg           config.CruiseConfig
 	acServerDir   string
@@ -49,12 +58,9 @@ type Service struct {
 	pollInterval  time.Duration
 	autopilot     *Autopilot
 
-	mu               sync.RWMutex
-	online           bool
-	connectedDrivers int
-	maxClients       int
-	resolvedCars     []config.CruiseCar
-	lastCruiseOK     time.Time
+	mu                        sync.RWMutex
+	entries                   []entryRuntime
+	invalidAutopilotEndpoints bool
 
 	mainInfoOK  bool
 	mainClients int
@@ -89,9 +95,11 @@ func NewService(cfg *config.Config, mainDriversFn func() int, logger *slog.Logge
 	}
 	var cruiseCfg config.CruiseConfig
 	var acServerDir string
+	var effective []config.CruiseEntryConfig
 	if cfg != nil {
 		cruiseCfg = cfg.Cruise
 		acServerDir = cfg.ACServerDir
+		effective = cfg.EffectiveCruises()
 	}
 	s := &Service{
 		cfg:           cruiseCfg,
@@ -105,13 +113,20 @@ func NewService(cfg *config.Config, mainDriversFn func() int, logger *slog.Logge
 			},
 		},
 		pollInterval: defaultPollInterval,
-		maxClients:   cruiseCfg.MaxPlayers,
+		entries:      make([]entryRuntime, 0, len(effective)),
 	}
-	if len(cruiseCfg.Cars) > 0 {
-		s.resolvedCars = s.buildResolvedCars(cruiseCfg.Cars)
+	for _, item := range effective {
+		rt := entryRuntime{
+			cfg:        item,
+			maxClients: item.MaxPlayers,
+		}
+		if len(item.Cars) > 0 {
+			rt.resolvedCars = s.buildResolvedCars(item.Cars)
+		}
+		s.entries = append(s.entries, rt)
 	}
 
-	if cruiseCfg.Enabled && cruiseCfg.Autopilot.Enabled {
+	if len(s.entries) > 0 && cruiseCfg.Autopilot.Enabled {
 		sched, ok := NormalizeSchedule(cruiseCfg.Autopilot.Schedule)
 		if !ok {
 			logger.Warn("unknown cruise autopilot schedule; defaulting to tidal", "schedule", cruiseCfg.Autopilot.Schedule)
@@ -137,7 +152,7 @@ func NewService(cfg *config.Config, mainDriversFn func() int, logger *slog.Logge
 
 // Start runs the background /INFO poller and optional idle autopilot until ctx is cancelled.
 func (s *Service) Start(ctx context.Context) {
-	if !s.cfg.Enabled {
+	if len(s.entries) == 0 {
 		return
 	}
 
@@ -194,27 +209,30 @@ func (s *Service) maxStaleAge() time.Duration {
 }
 
 func (s *Service) shouldRunAutopilot() bool {
-	if !s.cfg.Enabled || !s.cfg.Autopilot.Enabled {
+	if s.autopilot == nil || !s.cfg.Autopilot.Enabled {
 		return false
 	}
 	now := time.Now()
 	maxAge := s.maxStaleAge()
 
 	s.mu.RLock()
-	online := s.online
-	srpDrivers := s.connectedDrivers
-	lastCruiseOK := s.lastCruiseOK
-	mainOK := s.mainInfoOK
-	mainDrivers := s.mainClients
-	lastMainOK := s.lastMainOK
+	if s.invalidAutopilotEndpoints || len(s.entries) == 0 {
+		s.mu.RUnlock()
+		return false
+	}
+	if !s.mainInfoOK || s.mainClients > 0 || s.lastMainOK.IsZero() || now.Sub(s.lastMainOK) > maxAge {
+		s.mu.RUnlock()
+		return false
+	}
+	for i := range s.entries {
+		e := &s.entries[i]
+		if !e.online || e.connectedDrivers > 0 || e.lastOK.IsZero() || now.Sub(e.lastOK) > maxAge {
+			s.mu.RUnlock()
+			return false
+		}
+	}
 	s.mu.RUnlock()
 
-	if !online || srpDrivers > 0 || lastCruiseOK.IsZero() || now.Sub(lastCruiseOK) > maxAge {
-		return false
-	}
-	if !mainOK || mainDrivers > 0 || lastMainOK.IsZero() || now.Sub(lastMainOK) > maxAge {
-		return false
-	}
 	// Fast-path immediate yield if the live UDP hub already sees a player connecting before the next HTTP poll.
 	if s.mainDriversFn != nil && s.mainDriversFn() > 0 {
 		return false
@@ -265,32 +283,66 @@ func (s *Service) fetchInfo(ctx context.Context, rawURL string) (clients int, ma
 
 func (s *Service) pollOnce(ctx context.Context) {
 	now := time.Now()
-	cruiseURL := strings.TrimSpace(s.cfg.InfoURL)
+	n := len(s.entries)
+	if n == 0 {
+		return
+	}
+
 	mainURL := ""
+	invalidEndpoints := false
+	seenURLs := make(map[string]struct{}, n+1)
 	if s.cfg.Autopilot.Enabled {
 		mainURL = strings.TrimSpace(s.resolveMainInfoURL())
-		// Reject misconfigured duplicate endpoints so main & cruise never validate against the same server.
-		if mainURL != "" && strings.EqualFold(mainURL, cruiseURL) {
-			mainURL = ""
+		if mainURL == "" {
+			invalidEndpoints = true
+		} else {
+			seenURLs[strings.ToLower(mainURL)] = struct{}{}
 		}
 	}
 
+	entryURLs := make([]string, n)
+	for i := range s.entries {
+		u := strings.TrimSpace(s.entries[i].cfg.InfoURL)
+		entryURLs[i] = u
+		if s.cfg.Autopilot.Enabled {
+			if u == "" {
+				invalidEndpoints = true
+			} else {
+				norm := strings.ToLower(u)
+				if _, dup := seenURLs[norm]; dup {
+					invalidEndpoints = true
+				}
+				seenURLs[norm] = struct{}{}
+			}
+		}
+	}
+
+	type entryPollResult struct {
+		clients    int
+		maxClients int
+		cars       []string
+		ok         bool
+	}
+	results := make([]entryPollResult, n)
+
 	var (
-		wg             sync.WaitGroup
-		cClients, cMax int
-		cCars          []string
-		cOK            bool
-		mClients       int
-		mOK            bool
+		wg       sync.WaitGroup
+		mClients int
+		mOK      bool
 	)
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		cClients, cMax, cCars, cOK = s.fetchInfo(ctx, cruiseURL)
-	}()
+	for i := 0; i < n; i++ {
+		idx := i
+		url := entryURLs[idx]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c, mx, cars, ok := s.fetchInfo(ctx, url)
+			results[idx] = entryPollResult{clients: c, maxClients: mx, cars: cars, ok: ok}
+		}()
+	}
 
-	if s.cfg.Autopilot.Enabled && mainURL != "" {
+	if s.cfg.Autopilot.Enabled && !invalidEndpoints && mainURL != "" {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -300,33 +352,41 @@ func (s *Service) pollOnce(ctx context.Context) {
 
 	wg.Wait()
 
-	var nextCars []config.CruiseCar
-	if cOK {
-		models := s.cfg.Cars
-		if len(models) == 0 {
-			models = cCars
+	resolvedPerEntry := make([][]config.CruiseCar, n)
+	for i := 0; i < n; i++ {
+		if results[i].ok {
+			models := s.entries[i].cfg.Cars
+			if len(models) == 0 {
+				models = results[i].cars
+			}
+			resolvedPerEntry[i] = s.buildResolvedCars(models)
 		}
-		nextCars = s.buildResolvedCars(models)
 	}
 
-	// Commit both results atomically under a single lock so the idle gate never mixes cycles.
+	// Commit all server states atomically under a single lock so the idle gate never mixes poll cycles.
 	s.mu.Lock()
-	if cOK {
-		if s.cfg.MaxPlayers > 0 {
-			cMax = s.cfg.MaxPlayers
+	s.invalidAutopilotEndpoints = invalidEndpoints
+	for i := 0; i < n; i++ {
+		e := &s.entries[i]
+		res := results[i]
+		if res.ok {
+			cMax := res.maxClients
+			if e.cfg.MaxPlayers > 0 {
+				cMax = e.cfg.MaxPlayers
+			}
+			e.online = true
+			e.connectedDrivers = res.clients
+			e.maxClients = cMax
+			e.resolvedCars = resolvedPerEntry[i]
+			e.lastOK = now
+		} else {
+			e.online = false
+			e.connectedDrivers = 0
 		}
-		s.online = true
-		s.connectedDrivers = cClients
-		s.maxClients = cMax
-		s.resolvedCars = nextCars
-		s.lastCruiseOK = now
-	} else {
-		s.online = false
-		s.connectedDrivers = 0
 	}
 
 	if s.cfg.Autopilot.Enabled {
-		if mOK {
+		if !invalidEndpoints && mOK {
 			s.mainInfoOK = true
 			s.mainClients = mClients
 			s.lastMainOK = now
@@ -454,36 +514,65 @@ func (s *Service) buildResolvedCars(models []string) []config.CruiseCar {
 	return out
 }
 
-// Status returns a snapshot for GET /api/server/info, or nil when cruise integration is disabled.
-func (s *Service) Status() *config.CruiseStatus {
-	if !s.cfg.Enabled {
+func copyStrings(in []string) []string {
+	if len(in) == 0 {
 		return nil
 	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
 
+// Statuses returns snapshots for all enabled parallel cruise/touge servers.
+func (s *Service) Statuses() []config.CruiseStatus {
 	s.mu.RLock()
-	online := s.online
-	connected := s.connectedDrivers
-	maxClients := s.maxClients
-	cars := make([]config.CruiseCar, len(s.resolvedCars))
-	copy(cars, s.resolvedCars)
-	s.mu.RUnlock()
+	defer s.mu.RUnlock()
 
-	var downloads []config.CruiseDownload
-	if len(s.cfg.Downloads) > 0 {
-		downloads = make([]config.CruiseDownload, len(s.cfg.Downloads))
-		copy(downloads, s.cfg.Downloads)
+	if len(s.entries) == 0 {
+		return nil
 	}
+	out := make([]config.CruiseStatus, 0, len(s.entries))
+	for i := range s.entries {
+		e := &s.entries[i]
+		var cars []config.CruiseCar
+		if len(e.resolvedCars) > 0 {
+			cars = make([]config.CruiseCar, len(e.resolvedCars))
+			copy(cars, e.resolvedCars)
+		}
+		var downloads []config.CruiseDownload
+		if len(e.cfg.Downloads) > 0 {
+			downloads = make([]config.CruiseDownload, len(e.cfg.Downloads))
+			copy(downloads, e.cfg.Downloads)
+		}
+		out = append(out, config.CruiseStatus{
+			ID:               e.cfg.ID,
+			Enabled:          true,
+			Online:           e.online,
+			NavBadge:         e.cfg.NavBadge,
+			NavLabel:         e.cfg.NavLabel,
+			Accent:           e.cfg.Accent,
+			Badges:           copyStrings(e.cfg.Badges),
+			Tags:             copyStrings(e.cfg.Tags),
+			LengthLabel:      e.cfg.LengthLabel,
+			Name:             e.cfg.Name,
+			TrackLabel:       e.cfg.TrackLabel,
+			TrackID:          e.cfg.TrackID,
+			JoinURL:          e.cfg.JoinURL,
+			ConnectedDrivers: e.connectedDrivers,
+			MaxClients:       e.maxClients,
+			Cars:             cars,
+			Downloads:        downloads,
+		})
+	}
+	return out
+}
 
-	return &config.CruiseStatus{
-		Enabled:          true,
-		Online:           online,
-		Name:             s.cfg.Name,
-		TrackLabel:       s.cfg.TrackLabel,
-		TrackID:          s.cfg.TrackID,
-		JoinURL:          s.cfg.JoinURL,
-		ConnectedDrivers: connected,
-		MaxClients:       maxClients,
-		Cars:             cars,
-		Downloads:        downloads,
+// Status returns the first enabled cruise server snapshot for backwards compatibility, or nil if none.
+func (s *Service) Status() *config.CruiseStatus {
+	list := s.Statuses()
+	if len(list) == 0 {
+		return nil
 	}
+	first := list[0]
+	return &first
 }

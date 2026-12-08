@@ -122,7 +122,8 @@ type ServerInfo struct {
 	JoinURL          string               `json:"joinUrl"`
 	Managed          bool                 `json:"managed"`
 	UDPConnected     bool                 `json:"udpConnected"`
-	Cruise           *config.CruiseStatus `json:"cruise,omitempty"`
+	Cruise           *config.CruiseStatus  `json:"cruise,omitempty"`
+	Cruises          []config.CruiseStatus `json:"cruises,omitempty"`
 }
 
 type WSMessage struct {
@@ -181,9 +182,10 @@ type Hub struct {
 	dirtyCars         bool
 	carNameCache      map[string]string
 
-	subMu          sync.RWMutex
-	subscribers    map[chan WSMessage]struct{}
-	cruiseProvider func() *config.CruiseStatus
+	subMu           sync.RWMutex
+	subscribers     map[chan WSMessage]struct{}
+	cruiseProvider  func() *config.CruiseStatus
+	cruisesProvider func() []config.CruiseStatus
 }
 
 func NewHub(cfg *config.Config, st *store.Store, notifier *notify.Dispatcher, udp *acudp.Client, logger *slog.Logger) *Hub {
@@ -311,6 +313,12 @@ func (h *Hub) SetCruiseProvider(fn func() *config.CruiseStatus) {
 	h.mu.Unlock()
 }
 
+func (h *Hub) SetCruisesProvider(fn func() []config.CruiseStatus) {
+	h.mu.Lock()
+	h.cruisesProvider = fn
+	h.mu.Unlock()
+}
+
 // ConnectedDrivers returns the current connected driver count tracked by the live hub.
 func (h *Hub) ConnectedDrivers() int {
 	h.mu.RLock()
@@ -345,6 +353,7 @@ func (h *Hub) ServerInfo() ServerInfo {
 		siteTitle = "AC Hub"
 	}
 	cruiseFn := h.cruiseProvider
+	cruisesFn := h.cruisesProvider
 	info := ServerInfo{
 		ServerName:       serverName,
 		SiteTitle:        siteTitle,
@@ -360,7 +369,14 @@ func (h *Hub) ServerInfo() ServerInfo {
 	}
 	h.mu.RUnlock()
 
-	if cruiseFn != nil {
+	if cruisesFn != nil {
+		list := cruisesFn()
+		if len(list) > 0 {
+			info.Cruises = list
+			first := list[0]
+			info.Cruise = &first
+		}
+	} else if cruiseFn != nil {
 		info.Cruise = cruiseFn()
 	}
 	return info

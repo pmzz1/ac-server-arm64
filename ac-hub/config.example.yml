@@ -25,32 +25,63 @@ public:
   # 一键进服跳转链接，例如 https://race.example.com 或 Content Manager 邀请链接
   join_url: https://race.example.com
 
-# 可选：并行 24/7 开放公路巡航服（如首都高 AI 车流服）
+# 可选：并行 24/7 常驻地图服（支持多实例，如首都高 SHUTOKO 与秋名山 AKINA）
+cruises:
+  - id: shutoko
+    enabled: false
+    nav_badge: C1
+    nav_label: SHUTOKO
+    accent: "#007a4d"
+    badges: ["C1", "B"]
+    tags: ["24/7", "AI Traffic"]
+    length_label: 190 km
+    name: Shutoko Revival Project · Shibaura PA
+    # 联机 AI 车流服推荐使用无客户端 ai/ 目录的 shibaura_pa（仅服务端链接 ai/fast_lane.ai），避免客户端首次进服卡数分钟计算样条线曲率
+    track_id: shuto_revival_project_beta|shibaura_pa
+    # 需在 Nginx 为 /join/srp 单独配置 302 跳转至巡航服 HTTP 端口（例如 httpPort=8082），避免误指主服
+    join_url: https://ac.example.com/join/srp
+    info_url: http://127.0.0.1:8082/INFO
+    max_players: 16
+    cars:
+      - ks_nissan_skyline_r34
+      - ks_toyota_supra_mkiv_tuned
+    downloads:
+      - label: JDM Car Pack
+        description: Skyline R32 · AE86 · RX-7 FD · NSX RHD · 364 MB
+        code: SRPJDM
+        direct_url: https://files.example.com/share/select/?code=SRPJDM
+        portal_url: https://files.example.com/#/?code=SRPJDM
+      - label: Shutoko Revival Project v0.9.1
+        description: Shibaura PA · 1.25 GB
+        code: SRPMAP
+        direct_url: https://files.example.com/share/select/?code=SRPMAP
+        portal_url: https://files.example.com/#/?code=SRPMAP
+  - id: akina
+    enabled: false
+    nav_badge: "33"
+    nav_label: AKINA
+    accent: "#c2410c"
+    badges: ["33"]
+    tags: ["24/7", "Day / Night 1h"]
+    length_label: 5.0 km
+    name: Mount Akina 2017 · Downhill Touge
+    track_id: mount_akina_2017|layout_downhill
+    join_url: https://ac.example.com/join/akina
+    info_url: http://127.0.0.1:8083/INFO
+    max_players: 16
+    cars:
+      - ks_toyota_ae86_tuned
+      - ks_mazda_rx7_spirit_r
+    downloads:
+      - label: Mount Akina 2017
+        description: Downhill / Uphill / Drift · 128 MB
+        code: AKINA
+        direct_url: https://files.example.com/share/select/?code=AKINA
+        portal_url: https://files.example.com/#/?code=AKINA
+
+# 主比赛服 /INFO 与后台闲置巡航设置（仅在主服与所有常驻地图服均为 0 人时运行）
 cruise:
-  enabled: false
-  name: Shutoko Revival Project · Shibaura PA
-  # 联机 AI 车流服推荐使用无客户端 ai/ 目录的 shibaura_pa（仅服务端链接 ai/fast_lane.ai），避免客户端首次进服卡数分钟计算样条线曲率
-  track_id: shuto_revival_project_beta|shibaura_pa
-  # 需在 Nginx 为 /join/srp 单独配置 302 跳转至巡航服 HTTP 端口（例如 httpPort=8082），避免误指主服
-  join_url: https://ac.example.com/join/srp
-  info_url: http://127.0.0.1:8082/INFO
-  # 主比赛服 /INFO 地址（留空时自动读取 server_cfg.ini 的 HTTP_PORT）；用于权威核验双服空闲后再运行无人值守巡航
   main_info_url: http://127.0.0.1:8081/INFO
-  max_players: 16
-  cars:
-    - ks_nissan_skyline_r34
-    - ks_toyota_supra_mkiv_tuned
-  downloads:
-    - label: JDM Car Pack
-      description: Skyline R32 · AE86 · RX-7 FD · NSX RHD · 364 MB
-      code: SRPJDM
-      direct_url: https://files.example.com/share/select/?code=SRPJDM
-      portal_url: https://files.example.com/#/?code=SRPJDM
-    - label: Shutoko Revival Project v0.9.1
-      description: Shibaura PA Traffic · 1.25 GB
-      code: SRPMAP
-      direct_url: https://files.example.com/share/select/?code=SRPMAP
-      portal_url: https://files.example.com/#/?code=SRPMAP
   autopilot:
     enabled: false
     # tidal: 潮汐波动模式（午间/晚高峰自然起伏，其余时段静默 0%）；constant: 恒定目标占用

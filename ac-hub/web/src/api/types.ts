@@ -19,8 +19,15 @@ export interface CruiseDownload {
 }
 
 export interface CruiseStatus {
+  id?: string;
   enabled: boolean;
   online: boolean;
+  navBadge?: string;
+  navLabel?: string;
+  accent?: string;
+  badges?: string[];
+  tags?: string[];
+  lengthLabel?: string;
   name: string;
   trackLabel?: string;
   trackId?: string;
@@ -44,6 +51,7 @@ export interface ServerInfo {
   managed: boolean;
   udpConnected: boolean;
   cruise?: CruiseStatus;
+  cruises?: CruiseStatus[];
 }
 
 export interface LiveSession {

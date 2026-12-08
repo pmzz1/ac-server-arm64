@@ -527,3 +527,145 @@ func TestService_TidalScheduleQuietAndPrimeTimeYield(t *testing.T) {
 		t.Fatal("cruise service did not shut down in time")
 	}
 }
+
+func TestService_MultiCruisePollingAndThreeServerIdleGate(t *testing.T) {
+	var mainClients atomic.Int32
+	var srpClients atomic.Int32
+	var akinaClients atomic.Int32
+
+	mainSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"clients": int(mainClients.Load()), "maxclients": 18})
+	}))
+	defer mainSrv.Close()
+
+	srpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"clients": int(srpClients.Load()), "maxclients": 32})
+	}))
+	defer srpSrv.Close()
+
+	akinaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"clients": int(akinaClients.Load()), "maxclients": 16})
+	}))
+	defer akinaSrv.Close()
+
+	cfg := config.Default()
+	cfg.Cruise = config.CruiseConfig{
+		MainInfoURL: mainSrv.URL,
+		Autopilot: config.CruiseAutopilotConfig{
+			Enabled:          true,
+			Schedule:         ScheduleConstant,
+			CarCount:         8,
+			TargetCPUPercent: 10,
+		},
+	}
+	cfg.Cruises = []config.CruiseEntryConfig{
+		{
+			ID:          "shutoko",
+			Enabled:     true,
+			NavBadge:    "C1",
+			NavLabel:    "SHUTOKO",
+			Accent:      "#007a4d",
+			Badges:      []string{"C1", "B"},
+			Tags:        []string{"24/7", "AI Traffic"},
+			LengthLabel: "190 km",
+			Name:        "Shutoko Revival Project · Shibaura PA",
+			TrackID:     "shuto_revival_project_beta|shibaura_pa",
+			JoinURL:     "https://example.com/join/srp",
+			InfoURL:     srpSrv.URL,
+			MaxPlayers:  16,
+		},
+		{
+			ID:          "akina",
+			Enabled:     true,
+			NavBadge:    "33",
+			NavLabel:    "AKINA",
+			Accent:      "#c2410c",
+			Badges:      []string{"33"},
+			Tags:        []string{"24/7", "Day / Night 1h"},
+			LengthLabel: "5.0 km",
+			Name:        "Mount Akina 2017 · Downhill Touge",
+			TrackID:     "mount_akina_2017|layout_downhill",
+			JoinURL:     "https://example.com/join/akina",
+			InfoURL:     akinaSrv.URL,
+			MaxPlayers:  16,
+		},
+	}
+
+	svc := NewService(cfg, func() int { return 0 }, nil)
+	svc.pollInterval = 40 * time.Millisecond
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		svc.Start(ctx)
+		close(done)
+	}()
+
+	// 1. All 3 servers online and empty -> both statuses returned and autopilot activates.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if svc.AutopilotActive() {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !svc.AutopilotActive() {
+		t.Fatal("expected autopilot active when all 3 servers report 0 clients")
+	}
+	list := svc.Statuses()
+	if len(list) != 2 || list[0].ID != "shutoko" || list[1].ID != "akina" || list[1].NavBadge != "33" || list[1].LengthLabel != "5.0 km" {
+		t.Fatalf("unexpected multi-cruise statuses: %+v", list)
+	}
+
+	// 2. Human joins Akina while Main and Shutoko stay empty -> autopilot yields immediately.
+	akinaClients.Store(1)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !svc.AutopilotActive() {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if svc.AutopilotActive() {
+		t.Fatal("expected autopilot to yield when Akina reports 1 driver")
+	}
+	if got := svc.Statuses()[1].ConnectedDrivers; got != 1 {
+		t.Fatalf("expected Akina connectedDrivers=1, got %d", got)
+	}
+
+	// 3. Human leaves Akina -> autopilot resumes.
+	akinaClients.Store(0)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if svc.AutopilotActive() {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !svc.AutopilotActive() {
+		t.Fatal("expected autopilot to resume after Akina empties")
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("multi-cruise service did not shut down in time")
+	}
+
+	// 4. Duplicate InfoURL across two parallel servers must block autopilot.
+	cfgDup := config.Default()
+	cfgDup.Cruise = config.CruiseConfig{
+		MainInfoURL: mainSrv.URL,
+		Autopilot:   config.CruiseAutopilotConfig{Enabled: true, Schedule: ScheduleConstant},
+	}
+	cfgDup.Cruises = []config.CruiseEntryConfig{
+		{ID: "shutoko", Enabled: true, InfoURL: srpSrv.URL},
+		{ID: "akina", Enabled: true, InfoURL: srpSrv.URL},
+	}
+	dupSvc := NewService(cfgDup, func() int { return 0 }, nil)
+	dupSvc.pollOnce(context.Background())
+	if dupSvc.shouldRunAutopilot() {
+		t.Fatal("expected duplicate InfoURL across parallel servers to block autopilot")
+	}
+}

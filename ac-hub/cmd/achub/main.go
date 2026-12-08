@@ -107,6 +107,7 @@ func run() error {
 
 	cruiseSvc := cruise.NewService(cfg, hub.ConnectedDrivers, logger)
 	hub.SetCruiseProvider(cruiseSvc.Status)
+	hub.SetCruisesProvider(cruiseSvc.Statuses)
 
 	adminMgr, err := admin.New(cfg, st.DB(), udpClient, notifier, logger)
 	if err != nil {
