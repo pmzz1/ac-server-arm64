@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="ac-server-arm64 project banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0a0c"/>
+      <stop offset="55%" stop-color="#111217"/>
+      <stop offset="100%" stop-color="#16131a"/>
+    </linearGradient>
+    <linearGradient id="redAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e10600"/>
+      <stop offset="65%" stop-color="#ff3b30"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#17181f"/>
+      <stop offset="100%" stop-color="#101116"/>
+    </linearGradient>
+    <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Base background & subtle engineering grid -->
+  <rect width="1200" height="300" rx="16" fill="url(#bgGrad)"/>
+  <rect width="1200" height="300" rx="16" fill="url(#gridPattern)"/>
+
+  <!-- Top racing telemetry accent bar -->
+  <rect x="0" y="0" width="1200" height="4" fill="url(#redAccent)"/>
+
+  <!-- Subtle diagonal speed lines in background -->
+  <line x1="660" y1="300" x2="830" y2="0" stroke="#e10600" stroke-opacity="0.10" stroke-width="1.5"/>
+  <line x1="690" y1="300" x2="860" y2="0" stroke="#a855f7" stroke-opacity="0.08" stroke-width="1"/>
+  <rect x="1" y="1" width="1198" height="298" rx="15" fill="none" stroke="#262730" stroke-width="1.5"/>
+
+  <!-- Left Column: Eyebrow label -->
+  <g transform="translate(56, 44)">
+    <rect x="0" y="0" width="446" height="26" rx="5" fill="#181920" stroke="#2d2f3b" stroke-width="1"/>
+    <rect x="10" y="8" width="10" height="10" rx="2" fill="#e10600"/>
+    <text x="28" y="17.5" fill="#d4d6e0" font-family="JetBrains Mono, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600" letter-spacing="0.8">LINUX ARM64 / AARCH64  ·  TELEMETRY &amp; SERVER STACK</text>
+  </g>
+
+  <!-- Left Column: Project Title & Subtitle -->
+  <text x="56" y="132" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="46" font-weight="800" letter-spacing="-0.8">ac-server-arm64</text>
+  <text x="56" y="168" fill="#a1a6b8" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="500">AssettoServer + AC Hub Single-Binary Control Panel, 5Hz Live Map &amp; Lap Leaderboard</text>
+  <text x="56" y="194" fill="#707587" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13.5" font-weight="400">Built for Ubuntu ARM64 / Oracle Ampere A1  ·  Zero-Downtime Stracker Migration  ·  24/7 Multi-Cruise</text>
+
+  <!-- Left Column: Tech Stack Pills (x: 56..776) -->
+  <g transform="translate(56, 224)" font-family="JetBrains Mono, Consolas, ui-monospace, monospace" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="90" height="30" rx="6" fill="#141923" stroke="#26354d" stroke-width="1"/>
+    <text x="45" y="19" fill="#60a5fa" text-anchor="middle">Go 1.26</text>
+
+    <rect x="100" y="0" width="128" height="30" rx="6" fill="#141c24" stroke="#243b4a" stroke-width="1"/>
+    <text x="164" y="19" fill="#38bdf8" text-anchor="middle">React 19 + TS</text>
+
+    <rect x="238" y="0" width="118" height="30" rx="6" fill="#171822" stroke="#322e4a" stroke-width="1"/>
+    <text x="297" y="19" fill="#c084fc" text-anchor="middle">SQLite WAL</text>
+
+    <rect x="366" y="0" width="136" height="30" rx="6" fill="#131f1a" stroke="#1f4433" stroke-width="1"/>
+    <text x="434" y="19" fill="#4ade80" text-anchor="middle">WebSocket 5Hz</text>
+
+    <rect x="512" y="0" width="174" height="30" rx="6" fill="#211416" stroke="#4c2024" stroke-width="1"/>
+    <text x="599" y="19" fill="#f87171" text-anchor="middle">AssettoServer ARM64</text>
+  </g>
+
+  <!-- Right Column: Live Timing & Sector Spline Telemetry Card (x: 804..1152) -->
+  <g transform="translate(804, 34)">
+    <rect x="0" y="0" width="348" height="232" rx="12" fill="url(#cardGrad)" stroke="#2b2d3a" stroke-width="1.5"/>
+
+    <!-- Card Header -->
+    <rect x="16" y="15" width="8" height="8" rx="4" fill="#22c55e"/>
+    <text x="32" y="23" fill="#e2e8f0" font-family="JetBrains Mono, Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" letter-spacing="0.6">AC HUB LIVE TIMING</text>
+    <text x="332" y="23" fill="#64748b" font-family="JetBrains Mono, Consolas, ui-monospace, monospace" font-size="11" text-anchor="end">UDP 12000 / :8780</text>
+    <line x1="16" y1="35" x2="332" y2="35" stroke="#252733" stroke-width="1"/>
+
+    <!-- Stylized 3-Sector Circuit Spline Diagram -->
+    <g transform="translate(18, 46)">
+      <rect x="0" y="0" width="132" height="104" rx="8" fill="#0c0d11" stroke="#20222d" stroke-width="1"/>
+      <!-- S1 Purple -->
+      <path d="M 24 76 C 18 46, 36 20, 68 22" fill="none" stroke="#a855f7" stroke-width="3" stroke-linecap="round"/>
+      <!-- S2 Green -->
+      <path d="M 68 22 C 102 24, 116 48, 102 72" fill="none" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/>
+      <!-- S3 Red -->
+      <path d="M 102 72 C 88 90, 32 92, 24 76" fill="none" stroke="#e10600" stroke-width="3" stroke-linecap="round"/>
+      <!-- Car Markers -->
+      <circle cx="68" cy="22" r="4.5" fill="#f8fafc" stroke="#a855f7" stroke-width="2"/>
+      <circle cx="102" cy="72" r="4" fill="#22c55e"/>
+      <text x="12" y="95" fill="#64748b" font-family="JetBrains Mono, Consolas, ui-monospace, monospace" font-size="9.5">SPLINE 60FPS</text>
+    </g>
+
+    <!-- Timing Tower Rows -->
+    <g transform="translate(162, 46)" font-family="JetBrains Mono, Consolas, ui-monospace, monospace">
+      <rect x="0" y="0" width="170" height="30" rx="5" fill="#15161e" stroke="#272936" stroke-width="1"/>
+      <rect x="0" y="0" width="4" height="30" rx="2" fill="#a855f7"/>
+      <text x="12" y="19" fill="#f8fafc" font-size="11" font-weight="700">P1</text>
+      <text x="38" y="19" fill="#c084fc" font-size="11" font-weight="600">01:58.420</text>
+      <text x="158" y="19" fill="#a855f7" font-size="10" text-anchor="end">REC</text>
+
+      <rect x="0" y="37" width="170" height="30" rx="5" fill="#15161e" stroke="#272936" stroke-width="1"/>
+      <rect x="0" y="37" width="4" height="30" rx="2" fill="#22c55e"/>
+      <text x="12" y="56" fill="#f8fafc" font-size="11" font-weight="700">P2</text>
+      <text x="38" y="56" fill="#4ade80" font-size="11" font-weight="600">+0.470s</text>
+      <text x="158" y="56" fill="#22c55e" font-size="10" text-anchor="end">PB</text>
+
+      <rect x="0" y="74" width="170" height="30" rx="5" fill="#15161e" stroke="#272936" stroke-width="1"/>
+      <rect x="0" y="74" width="4" height="30" rx="2" fill="#eab308"/>
+      <text x="12" y="93" fill="#f8fafc" font-size="11" font-weight="700">P3</text>
+      <text x="38" y="93" fill="#facc15" font-size="11" font-weight="600">+1.185s</text>
+      <text x="158" y="93" fill="#94a3b8" font-size="10" text-anchor="end">S2</text>
+    </g>
+
+    <!-- Parallel 24/7 Cruise Badges Footer -->
+    <g transform="translate(16, 164)" font-family="JetBrains Mono, Consolas, ui-monospace, monospace">
+      <rect x="0" y="0" width="152" height="50" rx="7" fill="#0d1915" stroke="#184734" stroke-width="1"/>
+      <text x="12" y="21" fill="#34d399" font-size="11" font-weight="700">C1 SHUTOKO 24/7</text>
+      <text x="12" y="38" fill="#6ee7b7" font-opacity="0.75" font-size="10">190 km  ·  AI Traffic</text>
+
+      <rect x="164" y="0" width="152" height="50" rx="7" fill="#1c1310" stroke="#522816" stroke-width="1"/>
+      <text x="176" y="21" fill="#fb923c" font-size="11" font-weight="700">33 AKINA TOUGE</text>
+      <text x="176" y="38" fill="#fdba74" font-opacity="0.75" font-size="10">5.0 km  ·  Day/Night</text>
+    </g>
+  </g>
+</svg>

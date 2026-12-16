@@ -1,10 +1,45 @@
-# Runtime secrets & live configs
+# =============================================================================
+# ac-server-arm64 Recommended .gitignore
+# Stack: Go 1.26 + React 19 (Vite/TypeScript) + AssettoServer ARM64 + Python 3.8
+# =============================================================================
+
+# --- Runtime Secrets & Live Server Configurations ---
+ac-hub/config.yml
+!ac-hub/config.example.yml
 ac-server/cfg/server_cfg.ini
 ac-server/cfg/entry_list.ini
+ac-server/cfg/*.bak
+ac-server/cfg/*.bak.*
 ac-server-manager/config.yml
+!ac-server-manager/config.yml.example
 ac-stracker/data/
+ac-stracker/stracker.ini
+!ac-stracker/stracker.ini.example
+deploy/nginx-ac.conf
+!deploy/nginx-ac.conf.example
+.env
+.env.*
+!.env.example
 
-# Large binaries & game assets
+# --- AC Hub Build Artifacts, Frontend Dependencies & Runtime Data ---
+ac-hub/web/node_modules/
+ac-hub/web/dist/
+ac-hub/achub
+ac-hub/import-stracker
+ac-hub/data/
+*.exe
+*.test
+*.out
+
+# --- SQLite Databases & WAL / Shared-Memory Sidecars ---
+*.db
+*.db3
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# --- Licensed Assetto Corsa Game Assets & AssettoServer Binaries ---
 ac-server/AssettoServer
 ac-server/steamclient.so
 ac-server/libsteam_api.so
@@ -19,17 +54,26 @@ ac-server/search-index/
 ac-server/setups/
 ac-server/manager/
 ac-server/wwwroot/
+
+# --- Legacy v1 AC Server Manager Runtime Files ---
 ac-server-manager/server-manager
 ac-server-manager/server_manager.db
 ac-server-manager/server-manager.log
 ac-server-manager/assetto/
 
-# Python / OS artifacts
+# --- Python, TLS Certificates, Logs & Backups ---
 __pycache__/
 *.py[cod]
-*.db
-*.db3
+*.pem
+*.key
+*.crt
 *.bak
 *.log
+npm-debug.log*
+
+# --- Local Build / Processing Scratch & Editor Directories ---
+antigravity_process/
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
