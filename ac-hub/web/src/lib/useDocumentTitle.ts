@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useDocumentTitle(page?: string) {
+export function useDocumentTitle(_page?: string) {
   const { data: serverInfo } = useQuery({
     queryKey: ["server-info"],
     queryFn: api.getServerInfo,
@@ -10,8 +10,6 @@ export function useDocumentTitle(page?: string) {
   });
 
   useEffect(() => {
-    const siteTitle = serverInfo?.siteTitle?.trim() || "AC Hub";
-    const pageTitle = page?.trim();
-    document.title = pageTitle ? `${pageTitle} · ${siteTitle}` : siteTitle;
-  }, [page, serverInfo?.siteTitle]);
+    document.title = serverInfo?.siteTitle?.trim() || "Nosleep Torpedo Server";
+  }, [serverInfo?.siteTitle]);
 }

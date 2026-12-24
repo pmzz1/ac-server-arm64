@@ -196,3 +196,115 @@ html.light {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+/* AC Hub Kita Red (#FF2E3B) masthead calibration across root font-size tiers */
+.ds-masthead.ac-masthead {
+  gap: 8px;
+}
+
+.ac-masthead-link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.ds-masthead.ac-masthead .ds-home svg {
+  width: 32px;
+  height: 28px;
+  filter: drop-shadow(2.5px 2.5px 0 #111115);
+}
+
+.ds-masthead.ac-masthead .ds-masthead-lockup {
+  gap: 4px;
+}
+
+.ds-masthead.ac-masthead .ds-masthead-wordmark {
+  font-size: 20px;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  color: #111115;
+  text-shadow: 2.5px 2.5px 0 #FF2E3B;
+  padding: 1px 4px 1px 0;
+  white-space: nowrap;
+}
+
+.ds-masthead.ac-masthead .ds-kessoku-bars {
+  height: 5px;
+  gap: 3px;
+}
+
+.ds-masthead.ac-masthead .ds-kessoku-bars > span {
+  border: 1.5px solid #111115;
+}
+
+html.dark .ds-masthead.ac-masthead .ds-home svg {
+  filter: drop-shadow(2.5px 2.5px 0 #FF2E3B);
+}
+
+html.dark .ds-masthead.ac-masthead .ds-masthead-wordmark {
+  color: #FAF8F2;
+  text-shadow: 2.5px 2.5px 0 #FF2E3B;
+}
+
+html.dark .ds-masthead.ac-masthead .ds-kessoku-bars > span {
+  border-color: #FAF8F2;
+}
+
+@media (min-width: 40rem) and (max-width: 54.999rem) {
+  .ds-masthead.ac-masthead {
+    gap: 9px;
+  }
+
+  .ds-masthead.ac-masthead .ds-home svg {
+    width: 36px;
+    height: 31px;
+  }
+
+  .ds-masthead.ac-masthead .ds-masthead-lockup {
+    gap: 4.5px;
+  }
+
+  .ds-masthead.ac-masthead .ds-masthead-wordmark {
+    font-size: 23px;
+    text-shadow: 2.75px 2.75px 0 #FF2E3B;
+  }
+
+  .ds-masthead.ac-masthead .ds-kessoku-bars {
+    height: 5.5px;
+    gap: 3.5px;
+  }
+}
+
+@media (min-width: 55rem) {
+  .ds-masthead.ac-masthead {
+    gap: 10px;
+  }
+
+  .ds-masthead.ac-masthead .ds-home svg {
+    width: 42px;
+    height: 36px;
+    filter: drop-shadow(3px 3px 0 #111115);
+  }
+
+  .ds-masthead.ac-masthead .ds-masthead-lockup {
+    gap: 5px;
+  }
+
+  .ds-masthead.ac-masthead .ds-masthead-wordmark {
+    font-size: 26px;
+    text-shadow: 3px 3px 0 #FF2E3B;
+    padding: 1px 5px 1px 0;
+  }
+
+  .ds-masthead.ac-masthead .ds-kessoku-bars {
+    height: 6px;
+    gap: 3.5px;
+  }
+
+  html.dark .ds-masthead.ac-masthead .ds-home svg {
+    filter: drop-shadow(3px 3px 0 #FF2E3B);
+  }
+
+  html.dark .ds-masthead.ac-masthead .ds-masthead-wordmark {
+    text-shadow: 3px 3px 0 #FF2E3B;
+  }
+}

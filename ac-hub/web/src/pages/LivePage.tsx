@@ -85,7 +85,7 @@ export function LivePage({ liveState, wsConnected, lastWsAt }: LivePageProps) {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-[repeat(4,minmax(5.2rem,auto))] gap-3 shrink-0">
               <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   <Timer className="h-3.5 w-3.5 text-[#e10600]" />

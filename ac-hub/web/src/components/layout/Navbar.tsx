@@ -67,33 +67,51 @@ export function Navbar({ wsConnected }: { wsConnected: boolean }) {
     >
       <div className="mx-auto flex h-14 max-w-[1980px] items-center justify-between px-3 sm:px-6">
         <div className="flex items-center gap-2.5 xl:gap-5 min-w-0">
-          <NavLink to="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[#e10600] text-xs font-extrabold tracking-tighter text-white shadow-sm shadow-[#e10600]/30">
-              AC
-            </span>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <span className="text-sm sm:text-base font-bold tracking-tight whitespace-nowrap text-[var(--text-primary)]">
-                AC HUB
-              </span>
-              <span
-                title={wsConnected ? "实时 WS 已连接" : udpOk ? "UDP 在线" : "等待连接"}
-                className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)] shrink-0"
-              >
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full",
-                    wsConnected
-                      ? "bg-[#22c55e] shadow-[0_0_8px_#22c55e]"
-                      : udpOk
-                        ? "bg-[#eab308]"
-                        : "bg-[var(--text-muted)]"
-                  )}
-                />
-                <span className="hidden xl:inline">{wsConnected ? "LIVE" : udpOk ? "UDP" : "OFFLINE"}</span>
-              </span>
-              {IS_MOCK && <Badge variant="purple" className="hidden xl:inline-flex">MOCK</Badge>}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="ds-masthead ds-masthead--red ac-masthead">
+              <a href="https://nosleeplu.com/" className="ds-home" aria-label="Home">
+                <svg viewBox="0 0 88 76" aria-hidden="true">
+                  <path d="M36 36 C 46 20, 62 24, 54 42" fill="none" stroke="#111115" strokeWidth="5" strokeLinecap="round" />
+                  <g className="cube-pink">
+                    <polygon points="28,6 50,16 28,27 6,16" fill="#FF8AC0" stroke="#111115" strokeWidth="3.5" strokeLinejoin="round" />
+                    <polygon points="6,16 28,27 28,51 6,40" fill="#FF4D9D" stroke="#111115" strokeWidth="3.5" strokeLinejoin="round" />
+                    <polygon points="28,27 50,16 50,40 28,51" fill="#E0247A" stroke="#111115" strokeWidth="3.5" strokeLinejoin="round" />
+                  </g>
+                  <g className="cube-cyan">
+                    <polygon points="58,25 80,35 58,46 36,35" fill="#7CEBFF" stroke="#111115" strokeWidth="3.5" strokeLinejoin="round" />
+                    <polygon points="36,35 58,46 58,70 36,59" fill="#00D2FF" stroke="#111115" strokeWidth="3.5" strokeLinejoin="round" />
+                    <polygon points="58,46 80,35 80,59 58,70" fill="#009FCC" stroke="#111115" strokeWidth="3.5" strokeLinejoin="round" />
+                  </g>
+                </svg>
+              </a>
+              <NavLink to="/" className="ds-masthead-lockup ac-masthead-link">
+                <span className="ds-masthead-wordmark">AC HUB</span>
+                <span className="ds-kessoku-bars" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </NavLink>
             </div>
-          </NavLink>
+            <span
+              title={wsConnected ? "实时 WS 已连接" : udpOk ? "UDP 在线" : "等待连接"}
+              className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)] shrink-0"
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  wsConnected
+                    ? "bg-[#22c55e] shadow-[0_0_8px_#22c55e]"
+                    : udpOk
+                      ? "bg-[#eab308]"
+                      : "bg-[var(--text-muted)]"
+                )}
+              />
+              <span className="hidden xl:inline">{wsConnected ? "LIVE" : udpOk ? "UDP" : "OFFLINE"}</span>
+            </span>
+            {IS_MOCK && <Badge variant="purple" className="hidden xl:inline-flex">MOCK</Badge>}
+          </div>
 
           <nav className="hidden lg:flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
